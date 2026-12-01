@@ -8,7 +8,7 @@ let code=(qs.get('spel')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const offline=qs.has('offline');
 let S=null,teacher=false,online=false,uid=null,fdb=null,G=null,joined=false,saving=Promise.resolve();
 let players={},props={},votes={};
-const UI={shown:{},open:null,fund:{},goal:false,draft:null,armed:false};
+const UI={shown:{},open:null,fund:{},amt:{},goal:false,draft:null,armed:false};
 let animated=false;const handled=new Set();
 
 function fresh(){const b={};ACTORS.forEach(a=>b[a.id]=a.b);return{started:false,mode:'auto',roles:{},round:0,phase:0,budgets:b,built:{},order:[],crisis:null,result:null,deck:CR.map(c=>c.id),history:[],buys:[],done:false};}
@@ -36,41 +36,61 @@ const dotc=r=>`<span class="dot" style="background:${AC[r]?.col||'var(--line)'}"
 function show(v){['home','lobby','game','player'].forEach(id=>{$('#'+id).hidden=id!==v;});}
 
 /* ---------- regels voor voorstellen en kopen ---------- */
-const reqRoles=p=>[...new Set([AX[p.act].o].concat(p.co||[]))];
-function roleAgrees(p,pid,r){
-  if(p.role===r)return'ja';
-  const mem=rolePlayers(r);if(!mem.length)return'ja';
+const sumv=o=>Object.values(o||{}).reduce((a,b)=>a+(+b||0),0);
+const toInt=v=>Math.max(0,Math.round(+v||0));
+function pledges(p,pid){
+  const pl={},cap=r=>Math.max(0,S.budgets[r]||0);
+  if(p.role)pl[p.role]=Math.min(toInt(p.own),cap(p.role));
   const vs=votes[pid]||{};
-  if(mem.some(u=>vs[u]==='nee'))return'nee';
-  if(mem.some(u=>vs[u]==='ja'))return'ja';
+  Object.keys(vs).forEach(u=>{const r=S.roles[u],v=vs[u];if(!r||typeof v!=='number'||v<0)return;pl[r]=Math.max(pl[r]||0,Math.min(toInt(v),cap(r)));});
+  return pl;
+}
+function ownerOk(p,pid){
+  const o=AX[p.act].o;if(p.role===o)return'ja';
+  const mem=rolePlayers(o);if(!mem.length)return'ja';
+  const vs=votes[pid]||{};
+  if(mem.some(u=>vs[u]===-1))return'nee';
+  if(mem.some(u=>typeof vs[u]==='number'&&vs[u]>=0))return'ja';
   return'wacht';
 }
-function buyProblem(act,funders){
-  const x=AX[act],share=Math.ceil(x.c/funders.length),m=M(S);
+function fitShares(act,pl){
+  const c=AX[act].c,tot=sumv(pl),sh={},ks=Object.keys(pl).filter(k=>pl[k]>0);
+  if(tot<=c){ks.forEach(k=>sh[k]=pl[k]);return sh;}
+  let left=c;ks.forEach((k,i)=>{const v=i===ks.length-1?Math.min(pl[k],left):Math.min(pl[k],Math.round(pl[k]*c/tot));sh[k]=v;left-=v;});
+  return sh;
+}
+function stateProblem(act){
+  const x=AX[act],m=M(S);
   if(S.built[act]!=null)return'al gebouwd';
   if(S.crisis||S.phase!==1||!S.started||S.done)return'investeren is nu gesloten';
-  const short=funders.filter(r=>S.budgets[r]<share);
-  if(short.length)return'te weinig budget bij '+short.map(r=>AC[r].n).join(', ');
   if(x.p&&m.green<1)return'geen groen veld meer vrij';
   if(x.req==='pv'&&!hasPv())return'eerst zon-pv in de buurt nodig';
   return'';
 }
-function buy(act,funders){
-  const x=AX[act],share=Math.ceil(x.c/funders.length),shares={};
-  funders.forEach(r=>{S.budgets[r]-=share;shares[r]=share;});
+function buyProblem(act,sh){
+  const e=stateProblem(act);if(e)return e;
+  const c=AX[act].c,tot=sumv(sh);
+  const short=Object.keys(sh).filter(r=>sh[r]>S.budgets[r]);
+  if(short.length)return'te weinig budget bij '+short.map(r=>AC[r].n).join(', ');
+  if(tot<c)return`nog ${c-tot} k€ nodig`;
+  if(tot>c)return`${tot-c} k€ te veel`;
+  return'';
+}
+function buy(act,sh){
+  const shares={};Object.keys(sh).forEach(r=>{if(sh[r]>0){S.budgets[r]-=sh[r];shares[r]=sh[r];}});
   S.built[act]=S.round;S.order.push(act);S.buys.push({id:act,shares,round:S.round});
 }
 function processProps(){
   if(!teacher||!online||!S)return;let changed=false;
   for(const[pid,p]of Object.entries(props)){
     if(!p||!AX[p.act]||p.status||handled.has(pid))continue;
-    const st=reqRoles(p).map(r=>roleAgrees(p,pid,r));
-    if(st.includes('nee')){handled.add(pid);G.child('props/'+pid+'/status').set('afgewezen');continue;}
-    if(st.every(v=>v==='ja')){
-      handled.add(pid);const err=buyProblem(p.act,reqRoles(p));
-      if(err){G.child('props/'+pid+'/status').set(err);continue;}
-      buy(p.act,reqRoles(p));changed=true;G.child('props/'+pid+'/status').set('gebouwd');
-    }
+    const ok=ownerOk(p,pid);
+    if(ok==='nee'){handled.add(pid);G.child('props/'+pid+'/status').set('afgewezen door '+AC[AX[p.act].o].n);continue;}
+    if(ok!=='ja')continue;
+    const sh=fitShares(p.act,pledges(p,pid));if(sumv(sh)<AX[p.act].c)continue;
+    handled.add(pid);const err=buyProblem(p.act,sh);
+    if(err){G.child('props/'+pid+'/status').set(err);continue;}
+    buy(p.act,sh);changed=true;G.child('props/'+pid+'/status').set('gebouwd');
   }
   if(changed){save();}
 }
@@ -231,19 +251,19 @@ function pOnder(m){
   <div class="hand">${ACTORS.map(a=>{const mem=online?rolePlayers(a.id).map(pname):[];return roleCard(a,`<p>${a.belang}</p>${online?`<p><strong style="color:var(--card-ink)">${mem.length?esc(mem.join(', ')):'Geen spelers: de spelleider beslist'}</strong></p>`:`<div class="secret"><span class="${UI.shown[a.id]?'':'blur'}">${a.doel}</span></div><button data-a="show" data-id="${a.id}">${UI.shown[a.id]?'Verberg doel':'Toon verborgen doel'}</button>`}`,coinv(S.budgets[a.id]));}).join('')}</div>`;
 }
 function propCard(pid,p){
-  const fs=reqRoles(p),share=Math.ceil(AX[p.act].c/fs.length);
-  const st=fs.map(r=>{const v=roleAgrees(p,pid,r);return`<span class="stamp ${v==='ja'?'ok':v==='nee'?'no':'wait'}">${AC[r].n}: ${v==='ja'?'akkoord':v==='nee'?'nee':'wacht'}</span>`;}).join(' ');
-  return`<div class="gcard has-coin" style="--c:${col(AX[p.act].o)}"><div class="band">${icon(ACTI[p.act])}<strong>${AX[p.act].n}</strong>${coinv(share,'p.p.')}</div><div class="body"><p>Voorstel van ${esc(pname(p.by))} (${AC[p.role]?.n||'?'})</p><div class="row" style="gap:6px">${st}${p.status?`<span class="stamp ${p.status==='gebouwd'?'ok':'no'}">${esc(p.status)}</span>`:''}</div><div class="row">${p.status?'':`<button data-a="pforce" data-id="${esc(pid)}">Nu uitvoeren</button>`}<button data-a="pdel" data-id="${esc(pid)}" style="background:#e9dfcc;color:var(--card-ink)">Weghalen</button></div></div></div>`;
+  const x=AX[p.act],pl=pledges(p,pid),tot=Math.min(sumv(pl),x.c),ok=ownerOk(p,pid);
+  const chips=Object.entries(pl).filter(([,v])=>v>0).map(([r,v])=>`<span class="stamp ok">${AC[r].n} ${v} k€</span>`).join(' ');
+  return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[p.act])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>Voorstel van ${esc(pname(p.by))} (${AC[p.role]?.n||'?'})</p><div class="prog"><u style="width:${rd(100*tot/x.c)}%"></u></div><p><strong style="color:var(--card-ink)">${tot} van ${x.c} k€</strong> toegezegd</p><div class="row" style="gap:6px">${chips}<span class="stamp ${ok==='ja'?'ok':ok==='nee'?'no':'wait'}">${AC[x.o].n} (eigenaar): ${ok==='ja'?'akkoord':ok==='nee'?'nee':'wacht'}</span>${p.status?`<span class="stamp ${p.status==='gebouwd'?'ok':'no'}">${esc(p.status)}</span>`:''}</div><div class="row">${p.status?'':`<button data-a="pforce" data-id="${esc(pid)}">Nu uitvoeren</button>`}<button data-a="pdel" data-id="${esc(pid)}" style="background:#e9dfcc;color:var(--card-ink)">Weghalen</button></div></div></div>`;
 }
 function actionCard(x,m,locked){
   const b=S.built[x.id];let st='',body='';
   if(b!=null)st=m.h[x.id]?`<span class="stamp ok">Gebouwd in ${YEARS[b]}</span>`:`<span class="stamp wip">Klaar in ${YEARS[b+(x.delay||0)]}</span>`;
   if(b==null&&!locked){
     if(UI.open===x.id){
-      const fs=Object.keys(UI.fund).filter(k=>UI.fund[k]),err=buyProblem(x.id,fs);
-      body=`<div class="fund">${ACTORS.map(f=>`<label><input type="checkbox" id="f-${x.id}-${f.id}" data-a="fund" data-id="${f.id}" ${UI.fund[f.id]?'checked':''} ${f.id===x.o?'disabled':''}>${f.n} <span class="mute">(${S.budgets[f.id]} k€)</span></label>`).join('')}</div>
-      <p>Per financier: <strong style="color:var(--card-ink)">${Math.ceil(x.c/fs.length)} k€</strong></p>${err?`<span class="warn">${esc(err)}</span>`:''}
-      <div class="row"><button data-a="build" data-id="${x.id}" ${err?'disabled':''}>Bouwen</button><button data-a="close" style="background:#e9dfcc;color:var(--card-ink)">Annuleren</button></div>`;
+      const sh=UI.fund,err=buyProblem(x.id,sh);
+      body=`<div class="fund">${ACTORS.map(f=>`<label for="f-${x.id}-${f.id}"><span style="flex:1">${f.n} <span class="mute">(${S.budgets[f.id]} k€)</span></span><input type="number" inputmode="numeric" min="0" step="5" max="${S.budgets[f.id]}" id="f-${x.id}-${f.id}" data-a="fund" data-id="${f.id}" value="${sh[f.id]||0}"></label>`).join('')}</div>
+      <p>Samen <strong style="color:var(--card-ink)" id="fsum">${sumv(sh)} van ${x.c} k€</strong></p><span class="warn" id="ferr">${esc(err)}</span>
+      <div class="row"><button data-a="build" data-id="${x.id}" id="fbuild" ${err?'disabled':''}>Bouwen</button><button data-a="close" style="background:#e9dfcc;color:var(--card-ink)">Annuleren</button></div>`;
     }else body=`<button data-a="open" data-id="${x.id}">Financieren</button>`;
   }
   return`<div class="gcard has-coin ${b!=null?'is-built':''}" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}${x.d?`. Draagvlak ${x.d>0?'+':''}${x.d}`:''}</p>${st}${body}</div></div>`;
@@ -351,17 +371,26 @@ function renderPlayer(){
   P.innerHTML=head+`<div class="pb">${body}</div>`;
 }
 function handCard(x,btn){return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}</p>${btn}</div></div>`;}
+const restTxt=r=>r>0?`Nog <strong style="color:var(--card-ink)">${r} k€</strong> moeten andere rollen toezeggen.`:'Jij betaalt alles zelf.';
 function playerInvest(role,m,mini){
   if(S.crisis)return'<div class="feltcard"><p>Investeren is gesloten voor deze ronde.</p></div>';
   const mine=Object.entries(props).filter(([,p])=>p&&p.by===uid&&AX[p.act]);
-  const asks=Object.entries(props).filter(([,p])=>p&&!p.status&&AX[p.act]&&p.role!==role&&reqRoles(p).includes(role));
+  const asks=Object.entries(props).filter(([,p])=>p&&!p.status&&AX[p.act]&&p.by!==uid).sort((a,b)=>(AX[b[1].act].o===role)-(AX[a[1].act].o===role));
   let h='';
-  if(asks.length)h+=`<h3>Ligt voor jou op tafel <small>${asks.length}</small></h3>${asks.map(([pid,p])=>{const fs=reqRoles(p),share=Math.ceil(AX[p.act].c/fs.length),v=(votes[pid]||{})[uid];return`<div class="gcard has-coin" style="--c:${col(AX[p.act].o)}"><div class="band">${icon(ACTI[p.act])}<strong>${AX[p.act].n}</strong>${coinv(share)}</div><div class="body"><p>Jouw deel: <strong style="color:var(--card-ink)">${share} k€</strong>. Van ${AC[p.role]?.n||'?'} (${esc(pname(p.by))}), samen met ${fs.filter(r=>r!==role).map(r=>AC[r].n).join(', ')||'niemand anders'}. ${AX[p.act].eff}.</p><div class="row"><button data-a="vote" data-id="${esc(pid)}" data-v="ja" style="background:${v==='ja'?'var(--ok)':'#e9dfcc'};color:${v==='ja'?'#fff':'var(--card-ink)'}">Akkoord</button><button data-a="vote" data-id="${esc(pid)}" data-v="nee" style="background:${v==='nee'?'var(--red)':'#e9dfcc'};color:${v==='nee'?'#fff':'var(--card-ink)'}">Nee</button></div></div></div>`;}).join('')}`;
-  if(mine.length)h+=`<h3>Jouw voorstellen</h3>${mine.map(([pid,p])=>`<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><strong>${AX[p.act].n}</strong>${stampFor(p.status)}</div><button data-a="pwithdraw" data-id="${esc(pid)}" style="background:#e9dfcc">${p.status?'Weghalen':'Intrekken'}</button></div>`).join('')}`;
+  if(asks.length)h+=`<h3>Op tafel <small>${asks.length}</small></h3>${asks.map(([pid,p])=>{
+    const x=AX[p.act],pl=pledges(p,pid),tot=Math.min(sumv(pl),x.c),mineNow=pl[role]||0,rest=Math.max(0,x.c-tot),isOwner=x.o===role&&p.role!==role;
+    const v=(votes[pid]||{})[uid],amt=UI.amt[pid]!=null?UI.amt[pid]:Math.min(S.budgets[role],mineNow||rest);
+    const who=Object.entries(pl).filter(([,a])=>a>0).map(([r,a])=>AC[r].n+' '+a).join(' · ')||'nog niemand';
+    return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[p.act])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>Van ${AC[p.role]?.n||'?'} (${esc(pname(p.by))}). ${x.eff}.</p><div class="prog"><u style="width:${rd(100*tot/x.c)}%"></u></div><p><strong style="color:var(--card-ink)">${tot} van ${x.c} k€</strong> toegezegd: ${who}.${isOwner?` Jij bent eigenaar: zonder jouw akkoord wordt het niet gebouwd.`:''}</p>
+    <label class="amt" for="a-${esc(pid)}"><span>Jouw bijdrage</span><input type="number" inputmode="numeric" min="0" step="5" max="${S.budgets[role]}" id="a-${esc(pid)}" data-a="amt" data-id="${esc(pid)}" value="${amt}"><span class="mute">k€</span></label>
+    <div class="row"><button data-a="pledge" data-id="${esc(pid)}" style="background:${typeof v==='number'&&v>=0?'var(--ok)':col(x.o)};color:#fff">${isOwner?'Akkoord':'Toezeggen'}${typeof v==='number'&&v>=0?' ('+v+')':''}</button>${isOwner?`<button data-a="reject" data-id="${esc(pid)}" style="background:${v===-1?'var(--red)':'#e9dfcc'};color:${v===-1?'#fff':'var(--card-ink)'}">Afwijzen</button>`:''}</div></div></div>`;}).join('')}`;
+  if(mine.length)h+=`<h3>Jouw voorstellen</h3>${mine.map(([pid,p])=>{const x=AX[p.act],tot=Math.min(sumv(pledges(p,pid)),x.c);return`<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><strong>${x.n}</strong>${stampFor(p.status)}</div><div class="prog light"><u style="width:${rd(100*tot/x.c)}%"></u></div><p class="mute">${tot} van ${x.c} k€ toegezegd</p><button data-a="pwithdraw" data-id="${esc(pid)}" style="background:#e9dfcc">${p.status?'Weghalen':'Intrekken'}</button></div>`;}).join('')}`;
   const d=UI.draft;
   if(d){
-    const x=AX[d.act],fs=[...new Set([x.o].concat(Object.keys(d.co).filter(k=>d.co[k])))],share=Math.ceil(x.c/fs.length),err=buyProblem(d.act,fs);
-    h+=`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}. Eigenaar: ${AC[x.o].n}.</p><strong>Wie betaalt mee?</strong><div class="fund">${ACTORS.map(f=>`<label><input type="checkbox" id="c-${f.id}" data-a="co" data-id="${f.id}" ${f.id===x.o||d.co[f.id]?'checked':''} ${f.id===x.o?'disabled':''}>${f.n} <span class="mute">(${S.budgets[f.id]} k€)</span></label>`).join('')}</div><p>Per financier <strong style="color:var(--card-ink)">${share} k€</strong>. Elke rol die meebetaalt moet akkoord geven.</p>${err?`<span class="warn">${esc(err)}</span>`:''}<div class="row"><button data-a="psend" ${err?'disabled':''}>Op tafel leggen</button><button data-a="pcancel" style="background:#e9dfcc;color:var(--card-ink)">Terug</button></div></div></div>`;
+    const x=AX[d.act],own=Math.min(toInt(d.own),S.budgets[role],x.c),err=stateProblem(d.act)||(toInt(d.own)>S.budgets[role]?'meer dan je budget':''),rest=x.c-own;
+    h+=`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}. Eigenaar: ${AC[x.o].n}${x.o===role?' (jij)':''}.</p>
+    <label class="amt" for="own"><span>Wat leg jij in?</span><input type="number" inputmode="numeric" min="0" step="5" max="${Math.min(S.budgets[role],x.c)}" id="own" data-a="own" value="${toInt(d.own)}"><span class="mute">k€</span></label>
+    <p><span id="orest">${restTxt(rest)}</span>${x.o!==role?` De ${AC[x.o].n.toLowerCase()} moet akkoord geven.`:''}</p><span class="warn" id="oerr">${esc(err)}</span><div class="row"><button data-a="psend" id="osend" ${err?'disabled':''}>Op tafel leggen</button><button data-a="pcancel" style="background:#e9dfcc;color:var(--card-ink)">Terug</button></div></div></div>`;
   }else{
     const open=A.filter(x=>S.built[x.id]==null),own=open.filter(x=>x.o===role),other=open.filter(x=>x.o!==role);
     const btn=x=>`<button data-a="pnew" data-id="${x.id}">Voorstellen</button>`;
@@ -395,7 +424,8 @@ function join(name){
 }
 
 /* ---------- acties ---------- */
-function render(){try{render0();}catch(e){console.error(e);toast('Weergavefout: '+(e?.message||e)+'. Herlaad de pagina met Ctrl+Shift+R.');}}
+function keepFocus(fn){const a=document.activeElement,id=a&&a.id,v=a&&a.value;fn();if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(n.type==='number'&&v!=null)n.value=v;}catch(e){}}}}
+function render(){try{keepFocus(render0);}catch(e){console.error(e);toast('Weergavefout: '+(e?.message||e)+'. Herlaad de pagina met Ctrl+Shift+R.');}}
 function render0(){
   if(!S)return;
   if(teacher){if(online&&!S.started){show('lobby');renderLobby();}else{show('game');renderGame();}}
@@ -420,13 +450,13 @@ function teacherAction(a,id,b){
     window.scrollTo({top:0,behavior:'smooth'});
   }
   else if(a==='show'){UI.shown[id]=!UI.shown[id];render();return;}
-  else if(a==='open'){UI.open=id;UI.fund={[AX[id].o]:true};render();return;}
+  else if(a==='open'){UI.open=id;UI.fund={[AX[id].o]:Math.min(AX[id].c,S.budgets[AX[id].o])};render();return;}
   else if(a==='close'){UI.open=null;render();return;}
-  else if(a==='build'){const fs=Object.keys(UI.fund).filter(k=>UI.fund[k]);if(buyProblem(id,fs))return;buy(id,fs);UI.open=null;}
+  else if(a==='build'){const sh={};Object.keys(UI.fund).forEach(k=>sh[k]=toInt(UI.fund[k]));if(buyProblem(id,sh))return;buy(id,sh);UI.open=null;}
   else if(a==='undo'){const last=S.buys.filter(x=>x.round===S.round).pop();if(last){Object.entries(last.shares).forEach(([k,v])=>S.budgets[k]+=v);delete S.built[last.id];S.order=S.order.filter(x=>x!==last.id);S.buys.splice(S.buys.lastIndexOf(last),1);}}
   else if(a==='draw')playCrisis(S.deck[Math.floor(Math.random()*S.deck.length)]);
   else if(a==='pick')playCrisis(id);
-  else if(a==='pforce'){const p=props[id];if(!p)return;const fs=reqRoles(p),err=buyProblem(p.act,fs);if(err){toast('Kan niet: '+err);return;}handled.add(id);buy(p.act,fs);G.child('props/'+id+'/status').set('gebouwd');}
+  else if(a==='pforce'){const p=props[id];if(!p)return;const sh=fitShares(p.act,pledges(p,id)),err=buyProblem(p.act,sh);if(err){toast('Kan niet: '+err);return;}handled.add(id);buy(p.act,sh);G.child('props/'+id+'/status').set('gebouwd');}
   else if(a==='pdel'){handled.add(id);G.child('props/'+id).remove();G.child('votes/'+id).remove();return;}
   else if(a==='reset'){
     if(!UI.armed){UI.armed=true;renderTop();return;}UI.armed=false;
@@ -439,16 +469,17 @@ function teacherAction(a,id,b){
 function playerAction(a,id,b){
   if(a==='goal'){UI.goal=!UI.goal;}
   else if(a==='pickrole')G.child('players/'+uid+'/pick').set(id);
-  else if(a==='pnew')UI.draft={act:id,co:{}};
+  else if(a==='pnew'){const r=S.roles[uid];UI.draft={act:id,own:Math.min(AX[id].c,S.budgets[r]||0,AX[id].o===r?AX[id].c:Math.round(AX[id].c/2/5)*5)};}
   else if(a==='pcancel')UI.draft=null;
-  else if(a==='psend'){const d=UI.draft;if(!d)return;const co=Object.keys(d.co).filter(k=>d.co[k]&&k!==AX[d.act].o);
+  else if(a==='psend'){const d=UI.draft;if(!d)return;const r=S.roles[uid],own=Math.min(toInt(d.own),S.budgets[r],AX[d.act].c);
     const pid=uid+'-'+Date.now().toString(36);
-    G.child('props/'+pid).set({by:uid,role:S.roles[uid],act:d.act,co,ts:firebase.database.ServerValue.TIMESTAMP}).then(()=>toast('Voorstel verstuurd')).catch(()=>toast('Versturen mislukt'));
+    G.child('props/'+pid).set({by:uid,role:r,act:d.act,own,ts:firebase.database.ServerValue.TIMESTAMP}).then(()=>toast('Voorstel ligt op tafel')).catch(()=>toast('Versturen mislukt'));
     UI.draft=null;}
   else if(a==='pwithdraw'){G.child('props/'+id).remove().catch(()=>toast('Weghalen mislukt'));}
-  else if(a==='vote'){G.child('votes/'+id+'/'+uid).set(b.dataset.v).catch(()=>toast('Stemmen mislukt'));}
+  else if(a==='pledge'){const r=S.roles[uid],v=Math.min(toInt(UI.amt[id]!=null?UI.amt[id]:document.getElementById('a-'+id)?.value),S.budgets[r]);G.child('votes/'+id+'/'+uid).set(v).then(()=>toast(v+' k€ toegezegd')).catch(()=>toast('Toezeggen mislukt. Zijn de Firebase-regels bijgewerkt?'));}
+  else if(a==='reject'){G.child('votes/'+id+'/'+uid).set(-1).catch(()=>toast('Afwijzen mislukt. Zijn de Firebase-regels bijgewerkt?'));}
   else return;
-  renderPlayer();
+  keepFocus(renderPlayer);
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
@@ -459,10 +490,11 @@ document.addEventListener('click',e=>{
   if(a!=='reset')UI.armed=false;
   if(teacher)teacherAction(a,id,b);else playerAction(a,id,b);
 });
-document.addEventListener('change',e=>{
+document.addEventListener('input',e=>{
   const t=e.target;if(!t.dataset)return;
-  if(t.dataset.a==='fund'){UI.fund[t.dataset.id]=t.checked;render();document.getElementById(t.id)?.focus();}
-  if(t.dataset.a==='co'&&UI.draft){UI.draft.co[t.dataset.id]=t.checked;renderPlayer();document.getElementById(t.id)?.focus();}
+  if(t.dataset.a==='fund'&&UI.open){UI.fund[t.dataset.id]=toInt(t.value);const x=AX[UI.open],err=buyProblem(UI.open,UI.fund);$('#fsum').textContent=sumv(UI.fund)+' van '+x.c+' k€';$('#ferr').textContent=err;$('#fbuild').disabled=!!err;}
+  if(t.dataset.a==='amt'){UI.amt[t.dataset.id]=toInt(t.value);}
+  if(t.dataset.a==='own'&&UI.draft){UI.draft.own=toInt(t.value);const r=S.roles[uid],x=AX[UI.draft.act],own=Math.min(UI.draft.own,x.c),err=stateProblem(UI.draft.act)||(UI.draft.own>S.budgets[r]?'meer dan je budget':UI.draft.own>x.c?'meer dan de kosten':'');$('#orest').innerHTML=restTxt(x.c-own);$('#oerr').textContent=err;$('#osend').disabled=!!err;}
 });
 document.addEventListener('toggle',e=>{if(e.target.classList?.contains('players'))UI.pm=e.target.open;if(e.target.classList?.contains('others'))UI.others=e.target.open;},true);
 document.addEventListener('submit',e=>{

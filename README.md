@@ -32,10 +32,12 @@ Lokaal testen: draai `python3 -m http.server` in deze map en open <http://localh
    - **Ik verdeel zelf:** tik op de rol bij een naam om die te wisselen. Dat kan in elke modus.
 4. Klik **Start het spel**. Spelers die later binnenkomen, beheer je onderaan het scherm via **Spelers en rollen**.
 5. **Investeren:**
-   - Een speler kiest een maatregel en vinkt aan wie meebetaalt. Het bedrag wordt gelijk verdeeld over de financiers.
-   - Elke financierende rol moet akkoord geven. Eén akkoord per rol is genoeg, één "nee" wijst het voorstel af.
-   - Rollen zonder spelers stemmen automatisch in.
-   - Als spelleider kun je een voorstel ook direct uitvoeren, of zelf kopen bij de maatregelen.
+   - Een speler kiest een maatregel en vult in hoeveel zijn rol zelf inlegt.
+   - Andere rollen zeggen op hun telefoon een eigen bedrag toe. Dat kan elk bedrag zijn, van 0 tot hun hele budget.
+   - De maatregel wordt gebouwd zodra twee dingen kloppen: de toezeggingen dekken de kosten, en de eigenaar van de maatregel geeft akkoord. De eigenaar mag zelf ook 0 inleggen.
+   - Wijst de eigenaar af, dan vervalt het voorstel. Rollen zonder spelers hoeven niet akkoord te geven.
+   - Wordt er meer toegezegd dan nodig, dan wordt het bedrag naar verhouding verlaagd.
+   - Als spelleider kun je zelf kopen met een vrije verdeling per rol, of een voorstel direct uitvoeren.
 6. **Rollen rouleren** schuift iedereen één rol door. Dit werkt goed na ronde 2: spelers moeten dan verder bouwen op de keuzes van een ander.
 7. Geen telefoons beschikbaar? Kies op de startpagina **Spelen op één scherm**.
 

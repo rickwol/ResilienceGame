@@ -59,7 +59,7 @@
           "$pid": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.val() === 'ja' || newData.val() === 'nee'"
+              ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 100000"
             }
           }
         }
