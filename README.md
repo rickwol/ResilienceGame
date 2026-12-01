@@ -1,0 +1,52 @@
+# Veerkrachtige Buurt: serious game over energieveerkracht
+
+In dit klassikale spel ontwerpen spelers samen een buurt die crises moet doorstaan. Iedere speler krijgt op zijn telefoon een rol. Het grote scherm toont de buurtkaart, de veerkrachtmeters en de stresstests.
+
+- **7 rollen:** bewoners, woningcorporatie, gemeente, netbeheerder, energiecoöperatie, ondernemer en zorginstelling. Elke rol heeft een eigen budget, een eigen belang en een verborgen doel.
+- **4 rondes (2026 → 2040)** van 5 fasen: onderhandelen, investeren, stresstest, score en reflectie.
+- **20 maatregelen.** Spelers doen voorstellen op hun telefoon. Een maatregel wordt gebouwd zodra elke rol die meebetaalt akkoord geeft.
+- **7 crisiskaarten**, uur voor uur doorgerekend. De score is functieverlies × duur (de resilience triangle), verdeeld over vier functies: zorg, kwetsbare bewoners, huishoudens en mobiliteit.
+- Spelers hebben **geen account** nodig: ze scannen een QR-code en vullen een naam in.
+
+## Installatie
+
+Het spel kan hetzelfde Firebase-project gebruiken als Stroombeurs (`energy-trading-game`). Spellen staan in de database onder eigen sleutels (`vbOwners` en `vbGames`), dus ze zitten Stroombeurs niet in de weg.
+
+1. **Regels samenvoegen.** Open in de Firebase-console **Realtime Database → Regels**. Vervang de inhoud door die van `database.rules.json` en klik **Publiceren**. Dit bestand bevat de Stroombeurs-regels ongewijzigd, plus de regels voor dit spel.
+2. **Config.** `config.js` bevat al de config van het Stroombeurs-project. Voor een eigen project plak je daar de eigen `firebaseConfig`, inclusief `databaseURL`. Anoniem inloggen moet aanstaan.
+3. **GitHub Pages.**
+   1. Deze repository: `rickwol/ResilienceGame`. Het spel komt dan op <https://rickwol.github.io/ResilienceGame/>.
+   2. Upload `index.html`, `app.js`, `model.js`, `config.js`, `database.rules.json` en `README.md`.
+   3. Kies **Settings → Pages → Deploy from a branch → main / (root)**.
+   4. Het domein `rickwol.github.io` is al toegestaan in Firebase vanwege Stroombeurs. Gebruik je een ander domein, voeg dat dan toe onder **Authentication → Settings → Authorized domains**.
+
+Lokaal testen: draai `python3 -m http.server` in deze map en open <http://localhost:8000>.
+
+## In de les
+
+1. Open de site op de laptop aan de beamer en klik **Nieuw spel starten**. Gebruik steeds dezelfde browser, want die herkent je als spelleider.
+2. Spelers scannen de QR-code en vullen een naam in.
+3. Kies hoe de rollen worden verdeeld:
+   - **Automatisch:** nieuwe spelers gaan naar de rol met de minste spelers.
+   - **Spelers kiezen zelf:** maximaal ⌈aantal spelers / 7⌉ per rol.
+   - **Ik verdeel zelf:** tik op de rol bij een naam om die te wisselen. Dat kan in elke modus.
+4. Klik **Start het spel**. Spelers die later binnenkomen, beheer je onderaan het scherm via **Spelers en rollen**.
+5. **Investeren:**
+   - Een speler kiest een maatregel en vinkt aan wie meebetaalt. Het bedrag wordt gelijk verdeeld over de financiers.
+   - Elke financierende rol moet akkoord geven. Eén akkoord per rol is genoeg, één "nee" wijst het voorstel af.
+   - Rollen zonder spelers stemmen automatisch in.
+   - Als spelleider kun je een voorstel ook direct uitvoeren, of zelf kopen bij de maatregelen.
+6. **Rollen rouleren** schuift iedereen één rol door. Dit werkt goed na ronde 2: spelers moeten dan verder bouwen op de keuzes van een ander.
+7. Geen telefoons beschikbaar? Kies op de startpagina **Spelen op één scherm**.
+
+## Aanpassen
+
+Rollen, budgetten, maatregelen, crises en het rekenmodel staan in `model.js` (`ACTORS`, `A`, `CR` en `M`). Het model is bewust eenvoudig gehouden:
+- 300 huishoudens en twee middenspanningsruimtes van 400 kW;
+- de groei van EV's en warmtepompen per ronde staat in `EV` en `HP`.
+
+De getallen zijn indicatief en bedoeld voor het gesprek, niet als netberekening.
+
+## Onderhoud
+
+Oude spellen verwijder je in de Firebase-console onder `vbGames` en `vbOwners`.

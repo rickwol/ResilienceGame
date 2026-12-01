@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veerkrachtige Buurt</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e131b);--ink:light-dark(#132030,#e6ecf2);--mute:light-dark(#566472,#9aa8b6);--line:light-dark(#dde3e9,#253142);--panel:light-dark(#f2f5f8,#151c27);--blue:light-dark(#2340d0,#7d93ff);--blued:light-dark(#e7ecff,#1a2450);--yel:#ffc414;--red:light-dark(#d23a2a,#ff6f5e);--ok:light-dark(#1d7a4c,#5fd39a);--ground:light-dark(#e6ebe2,#19212b);--street:light-dark(#ffffff,#2b3544);--grass:light-dark(#93c48a,#3a6a42)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+.band{padding:clamp(16px,2.4vw,32px) max(4vw,16px)}
+h1,h2,h3{font-stretch:118%;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,46px)}
+h2{font-size:clamp(22px,2.6vw,30px)}
+h3{font-size:18px}
+p{margin:0}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;padding:8px 14px;font-weight:600}
+button:hover{border-color:var(--blue)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed;border-color:var(--line)}
+input[type=text]{font:inherit;font-size:18px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.pri:hover{filter:brightness(1.1)}
+.top{background:var(--blue);color:#fff;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+.top .sub{font-size:17px;opacity:.9;margin-top:6px}
+.top button{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.top button.pri{background:var(--yel);color:#132030;border-color:var(--yel)}
+.years{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.years span{font-size:14px;padding:3px 10px;border-radius:99px;border:1.5px solid rgba(255,255,255,.4)}
+.years span.on{background:#fff;color:#1b2f9c;border-color:#fff;font-weight:700}
+.years span.past{opacity:.6;text-decoration:line-through}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.steps button{min-height:40px;font-size:15px}
+.steps button.on{background:#fff;color:#1b2f9c;border-color:#fff}
+.main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(16px,2.4vw,32px);align-items:start}
+.mapwrap{border-radius:14px;overflow:hidden;border:1.5px solid var(--line);background:var(--ground)}
+#map{display:block;width:100%;height:auto}
+#map .lbl{font:600 12px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--ground);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:14px;color:var(--mute)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--panel);color:var(--ink);font-size:14px;white-space:nowrap}
+.chip.wip{background:var(--blued)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.meters{display:grid;gap:12px}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.meter b{font-size:16px}
+.meter .v{font-size:22px;font-weight:800;font-stretch:115%;white-space:nowrap;text-align:right}
+.meter .h{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.bar{grid-column:1/-1;height:8px;border-radius:99px;background:var(--panel);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--blue);transition:width .4s}
+.good .v{color:var(--ok)}.bad .v{color:var(--red)}.bad .bar i{background:var(--red)}.good .bar i{background:var(--ok)}
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px;margin-top:4px}
+.side div{background:var(--panel);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}
+.side strong{display:block;font-size:18px;color:var(--ink);white-space:nowrap}
+.phase{border-top:1.5px solid var(--line)}
+.phase header,.hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:16px}
+.lead{max-width:70ch;color:var(--mute);margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--panel);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card .top2{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card small,.small{color:var(--mute);font-size:14px}
+.cost{font-weight:800;white-space:nowrap}
+.secret{border:1.5px dashed var(--line);border-radius:10px;padding:8px;font-size:14px}
+.blur{filter:blur(6px);user-select:none}
+.actor{margin-top:18px}
+.actor h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.actor h3 span.b{font-size:15px;font-weight:600;color:var(--mute);font-stretch:100%}
+.fund{display:grid;gap:6px;padding:8px;background:var(--bg);border-radius:10px}
+.fund label{display:flex;gap:8px;align-items:center;font-size:15px;min-height:36px}
+.fund input{width:22px;height:22px;flex:none}
+.state{font-size:14px;font-weight:700;color:var(--ok)}
+.state.wip{color:var(--blue)}
+.warn{font-size:13px;color:var(--red)}
+.deck{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.crisis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:start}
+.ccard{background:var(--ink);color:var(--bg);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px;border-top:10px solid var(--red)}
+.ccard .big{font-size:clamp(44px,6vw,64px);font-weight:800;font-stretch:120%;line-height:1}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#chart text{font:13px Archivo,sans-serif;fill:var(--mute)}
+.ln{stroke-dasharray:4000;stroke-dashoffset:4000;animation:draw 1.6s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.ln{animation:none;stroke-dashoffset:0}.bar i{transition:none}}
+.fbars{display:grid;gap:6px;margin-top:12px}
+.fbars div{display:grid;grid-template-columns:11em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px}
+.fbars em{font-style:normal;text-align:right;font-weight:700}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+ol.q{margin:0;padding-left:1.3em;display:grid;gap:10px;font-size:18px;max-width:70ch}
+.gl{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tag{font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap;display:inline-block}
+.tag.y{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.tag.n{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.tag.w{background:var(--panel);color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+/* lobby en spelersbeheer */
+.lobby{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(16px,2.4vw,32px);align-items:start}
+.qrcard{background:var(--panel);border-radius:16px;padding:20px;text-align:center;display:grid;gap:10px;justify-items:center}
+.qrbox{background:#fff;padding:14px;border-radius:10px;width:fit-content}
+.code{font-size:clamp(40px,5vw,60px);font-weight:800;font-stretch:125%;letter-spacing:.06em;line-height:1}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.counts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.pl{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:12px;padding:6px 8px 6px 12px}
+.pl b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .rb{min-height:36px;padding:4px 10px;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+.pl .x{min-height:36px;width:36px;padding:0;border:0;background:transparent;color:var(--mute);font-size:20px}
+details.players{margin-top:28px;border-top:1.5px solid var(--line);padding-top:16px}
+details.players summary{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;align-items:center}
+.props{display:grid;gap:8px;margin-bottom:8px}
+.prop{background:var(--blued);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.prop .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* startpagina */
+.home{max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.home .card{gap:12px}
+.msg{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);padding:10px 14px;border-radius:10px;margin-bottom:14px;max-width:980px;margin-inline:auto}
+/* telefoonscherm */
+#player{max-width:560px;margin:0 auto;min-height:100vh}
+.ph{background:var(--rc,var(--blue));color:#fff;padding:20px 16px 18px}
+.ph .meta{font-size:15px;opacity:.9}
+.ph .bud{font-size:40px;font-weight:800;font-stretch:120%;line-height:1;margin-top:10px}
+.pb{padding:16px;display:grid;gap:14px}
+.pb button{width:100%}
+.pb .row2{display:flex;gap:8px}
+.pb .row2 button{flex:1}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mini div{background:var(--panel);border-radius:10px;padding:8px;font-size:12px;color:var(--mute)}
+.mini strong{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
+.alist{display:grid;gap:8px}
+.alist button{text-align:left;display:flex;justify-content:space-between;gap:10px;align-items:center;font-weight:600}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:9;max-width:90vw}
+@media (max-width:900px){.main,.lobby,.crisis{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){#map .lbl{display:none}.fbars div{grid-template-columns:8em minmax(0,1fr) 3em}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<div id="home" hidden></div>
+
+<div id="lobby" hidden>
+  <header class="band top"><div><h1>Veerkrachtige Buurt</h1><p class="sub">Spelers komen binnen. Scan de QR-code om mee te doen.</p></div><button class="pri" data-a="start">Start het spel</button></header>
+  <div class="band lobby">
+    <section id="lobbyList"></section>
+    <aside class="qrcard"><strong>Scan om mee te doen</strong><div class="qrbox" id="qr"></div><div class="code" id="codeBig"></div><p class="small" id="joinUrl" style="overflow-wrap:anywhere"></p></aside>
+  </div>
+</div>
+
+<div id="game" hidden>
+  <header class="band top">
+    <div>
+      <h1>Veerkrachtige Buurt</h1>
+      <p class="sub" id="sub"></p>
+      <div class="years" id="years"></div>
+    </div>
+    <div style="display:grid;gap:10px;justify-items:end">
+      <nav class="steps" id="steps" aria-label="Fasen"></nav>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:end">
+        <button id="reset" data-a="reset">Nieuw spel</button>
+        <button class="pri" id="next" data-a="next">Volgende stap</button>
+      </div>
+    </div>
+  </header>
+  <main class="band main">
+    <section>
+      <div class="mapwrap"><svg id="map" viewBox="0 0 600 360" role="img" aria-label="Kaart van de buurt met gebouwen, middenspanningsruimtes en gebouwde voorzieningen"></svg></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <aside>
+      <div class="meters" id="meters"></div>
+      <div class="side" id="side"></div>
+    </aside>
+  </main>
+  <section class="band phase" id="phase"></section>
+  <section class="band" id="pmgr" style="padding-top:0"></section>
+  <p class="band note" style="padding-top:0">Vereenvoudigd rekenmodel: 300 huishoudens, twee middenspanningsruimtes van 400 kW, groei van EV's en warmtepompen per ronde. Getallen zijn indicatief en bedoeld voor het gesprek, niet als netberekening.</p>
+</div>
+
+<div id="player" hidden></div>
+
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
