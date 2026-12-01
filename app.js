@@ -395,7 +395,8 @@ function join(name){
 }
 
 /* ---------- acties ---------- */
-function render(){
+function render(){try{render0();}catch(e){console.error(e);toast('Weergavefout: '+(e?.message||e)+'. Herlaad de pagina met Ctrl+Shift+R.');}}
+function render0(){
   if(!S)return;
   if(teacher){if(online&&!S.started){show('lobby');renderLobby();}else{show('game');renderGame();}}
   else{show('player');renderPlayer();}
