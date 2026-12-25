@@ -22,7 +22,7 @@ iso_corp:{n:'Insulation of association flats',eff:'Heat pump peak −15%, energy
 buffer:{n:'Heat buffers for heat pumps',eff:'Heat pump peak −20%, cooling during heat'},
 buurtbat:{n:'Neighbourhood battery 1 MWh',eff:'1000 kWh / 500 kW, uses a green space. In island mode 600 kWh stays reserved for care'},
 laadplein:{n:'Charging hub with smart charging',eff:'+20% of EVs charge smartly, uses a green space'},
-warmeplek:{n:'Warm place in community centre',eff:'Shelter for vulnerable people; during an outage only with island mode'},
+warmeplek:{n:'Community warm place',eff:'In the community centre: shelter for vulnerable people; during an outage only with island mode'},
 netverz:{n:'Extra medium-voltage substation',eff:'+630 kW, ready after one round, uses a green space'},
 island:{n:'Microgrid switch (island mode)',eff:'Solar and batteries keep working during an outage'},
 ring:{n:'Second supply (ring grid)',eff:'Outage time halved, substation faults switched over quickly'},
