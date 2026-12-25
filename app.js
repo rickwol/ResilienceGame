@@ -6,14 +6,15 @@ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
 const qs=new URLSearchParams(location.search);
 let code=(qs.get('spel')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const offline=qs.has('offline');
-let S=null,teacher=false,online=false,uid=null,fdb=null,G=null,joined=false,saving=Promise.resolve();
+let offset=0,S=null,teacher=false,online=false,uid=null,fdb=null,G=null,joined=false,saving=Promise.resolve();
 let players={},props={},votes={};
 const UI={shown:{},open:null,fund:{},amt:{},goal:false,draft:null,armed:false};
 let animated=false;const handled=new Set();
 
-function fresh(){const b={};ACTORS.forEach(a=>b[a.id]=a.b);return{started:false,mode:'auto',roles:{},round:0,phase:0,budgets:b,built:{},order:[],crisis:null,result:null,deck:CR.map(c=>c.id),history:[],buys:[],done:false};}
+const fmt=()=>FORMATS[S?.format]||FORMATS.standaard,ridx=()=>Math.max(0,fmt().seq.indexOf(S.round)),lastRound=()=>ridx()>=fmt().seq.length-1;
+function fresh(f){f=FORMATS[f]?f:'standaard';const b={};ACTORS.forEach(a=>b[a.id]=a.b*FORMATS[f].k);return{format:f,label:'',timer:null,picked:{},started:false,mode:'auto',roles:{},round:FORMATS[f].seq[0],phase:0,budgets:b,built:{},order:[],crisis:null,result:null,deck:CR.map(c=>c.id),history:[],buys:[],done:false};}
 function norm(s){
-  const f=fresh();s=s&&typeof s==='object'?s:{};
+  s=s&&typeof s==='object'?s:{};const f=fresh(s.format);
   Object.keys(f).forEach(k=>{if(s[k]==null)s[k]=f[k];});
   ACTORS.forEach(a=>{if(s.budgets[a.id]==null)s.budgets[a.id]=0;});
   ['order','deck','history','buys'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=Object.values(s[k]||{});});
@@ -25,8 +26,9 @@ function norm(s){
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500);}
 function save(){
   if(online&&teacher){const clean=JSON.parse(JSON.stringify(S));saving=saving.then(()=>G.child('state').set(clean)).catch(e=>toast('Opslaan mislukt: '+(e?.code||e?.message||'fout')));}
-  else store.set('vb-offline',JSON.stringify(S));
+  else store.set(offKey(),JSON.stringify(S));
 }
+const offKey=()=>S?.format==='kort'?'vb-offline-kort':'vb-offline';
 const totalBudget=()=>Object.values(S.budgets).reduce((a,b)=>a+b,0);
 const hasPv=()=>['pv_part','pv_corp','pv_bedr'].some(id=>S.built[id]!=null);
 const joinUrl=()=>location.origin+location.pathname+'?spel='+code;
@@ -39,6 +41,7 @@ function show(v){['home','lobby','game','player'].forEach(id=>{$('#'+id).hidden=
 const sumv=o=>Object.values(o||{}).reduce((a,b)=>a+(+b||0),0);
 const toInt=v=>Math.max(0,Math.round(+v||0));
 function pledges(p,pid){
+  if(p.status==='gebouwd'&&p.sh)return p.sh;
   const pl={},cap=r=>Math.max(0,S.budgets[r]||0);
   if(p.role)pl[p.role]=Math.min(toInt(p.own),cap(p.role));
   const vs=votes[pid]||{};
@@ -76,9 +79,9 @@ function buyProblem(act,sh){
   if(tot>c)return`${tot-c} k€ te veel`;
   return'';
 }
-function buy(act,sh){
+function buy(act,sh,pid){
   const shares={};Object.keys(sh).forEach(r=>{if(sh[r]>0){S.budgets[r]-=sh[r];shares[r]=sh[r];}});
-  S.built[act]=S.round;S.order.push(act);S.buys.push({id:act,shares,round:S.round});
+  S.built[act]=S.round;S.order.push(act);S.buys.push({id:act,shares,round:S.round,pid:pid||null});return shares;
 }
 function processProps(){
   if(!teacher||!online||!S)return;let changed=false;
@@ -90,19 +93,20 @@ function processProps(){
     const sh=fitShares(p.act,pledges(p,pid));if(sumv(sh)<AX[p.act].c)continue;
     handled.add(pid);const err=buyProblem(p.act,sh);
     if(err){G.child('props/'+pid+'/status').set(err);continue;}
-    buy(p.act,sh);changed=true;G.child('props/'+pid+'/status').set('gebouwd');
+    const got=buy(p.act,sh,pid);changed=true;G.child('props/'+pid).update({status:'gebouwd',sh:got});
   }
   if(changed){save();}
 }
 function assign(){
   if(!teacher||!online||!S)return;let ch=false;
-  Object.keys(S.roles).forEach(u=>{if(!players[u]){delete S.roles[u];ch=true;}});
+  Object.keys(S.roles).forEach(u=>{if(!players[u]){delete S.roles[u];delete S.picked[u];ch=true;}});
   const ids=Object.keys(players),max=Math.max(1,Math.ceil(ids.length/ACTORS.length));
   const cnt=r=>Object.values(S.roles).filter(x=>x===r).length;
   ids.forEach(u=>{
     const p=players[u];
     if(S.mode==='auto'&&!S.roles[u]){S.roles[u]=ACTORS.reduce((b,a)=>cnt(a.id)<cnt(b)?a.id:b,ACTORS[0].id);ch=true;}
-    if(S.mode==='kies'&&p.pick&&AC[p.pick]&&S.roles[u]!==p.pick&&cnt(p.pick)<max){S.roles[u]=p.pick;ch=true;}
+    // een keuze telt één keer; daarna blijft wat de spelleider wisselt of rouleert staan
+    if(S.mode==='kies'&&p.pick&&AC[p.pick]&&S.picked[u]!==p.pick&&(S.roles[u]===p.pick||cnt(p.pick)<max)){S.roles[u]=p.pick;S.picked[u]=p.pick;ch=true;}
   });
   if(ch)save();
 }
@@ -218,14 +222,19 @@ function drawMap(m,av){
 }
 
 /* ---------- HUD (docentscherm) ---------- */
+const now=()=>Date.now()+offset;
+const clockTxt=()=>{const t=S?.timer;if(!t)return'';const s=Math.ceil((t.end?Math.max(0,t.end-now()):t.left||0)/1000);return s<=0?'Tijd is om':Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+(t.end?'':' · pauze');};
+function tick(){const x=clockTxt();document.querySelectorAll('[data-clock]').forEach(e=>{if(e.textContent!==x)e.textContent=x;});}
+setInterval(tick,500);
 function renderTop(){
   const st=$('#stage'),cr=S.phase>=2&&S.crisis&&!S.done?S.crisis:null;
   st.classList.toggle('night',!!cr&&cr!=='hitte');st.classList.toggle('heat',cr==='hitte');
   $('#wx').className='wx'+(cr==='flaute'?' snow':cr==='water'||cr==='uitval'?' rain':'');
-  $('#hudtl').innerHTML=`<div class="tt">Veerkrachtige Buurt${online?' · meedoen met code '+esc(code):''}</div><div class="yr">${S.done?'Einde':YEARS[S.round]}</div><div class="ph">${S.done?'Eindstand na vier rondes':`Ronde ${S.round+1} van 4 · ${PH[S.phase]}${cr?' · '+CX[cr].n:''}`}</div>`;
+  $('#hudtl').innerHTML=`<div class="tt">Veerkrachtige Buurt${online?' · meedoen met code '+esc(code):''}</div><div class="yr">${S.done?'Einde':YEARS[S.round]}</div><div class="ph">${S.done?'Eindstand na '+fmt().seq.length+' rondes':`Ronde ${ridx()+1} van ${fmt().seq.length} · ${PH[S.phase]}${cr?' · '+CX[cr].n:''}`}</div>`;
   $('#steps').innerHTML=S.done?'':PH.map((p,i)=>`<button class="tok ${i===S.phase?'on':i<S.phase?'done':''}" data-a="phase" data-i="${i}"><em>${i+1}</em>${p}</button>`).join('');
+  $('#timer').innerHTML=S.done?'':S.timer?`<b class="clock" data-clock>${clockTxt()}</b><button class="ghost" data-a="tpause">${S.timer.end?'Pauze':'Hervat'}</button><button class="ghost" data-a="tstop">Stop</button>`:`<span>Timer</span>${[3,5,10].map(n=>`<button class="ghost" data-a="tset" data-m="${n}">${n} min</button>`).join('')}`;
   const nx=$('#next');nx.style.display=S.done?'none':'';
-  nx.textContent=S.phase<4?`Naar ${PH[S.phase+1].toLowerCase()}`:S.round<3?`Naar ${YEARS[S.round+1]}`:'Naar eindstand';
+  nx.textContent=S.phase<4?`Naar ${PH[S.phase+1].toLowerCase()}`:!lastRound()?`Naar ${YEARS[fmt().seq[ridx()+1]]}`:'Naar eindstand';
   $('#reset').textContent=UI.armed?'Zeker? Klik nogmaals':'Nieuw spel';
 }
 function renderMeters(m){
@@ -271,7 +280,7 @@ function actionCard(x,m,locked){
 function pInvest(m){
   const locked=!!S.crisis,cur=S.buys.filter(b=>b.round===S.round);
   const pl=online?Object.entries(props).filter(([,p])=>p&&AX[p.act]).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0)):[];
-  let h=`<div class="hd"><div><h2>Investeren</h2><p class="lead">${locked?'De stresstest is gespeeld. Investeren kan weer in de volgende ronde.':online?'Spelers leggen voorstellen op tafel met hun telefoon. Zodra elke rol die meebetaalt akkoord geeft, wordt er gebouwd. Rollen zonder spelers stemmen automatisch in. Je kunt ook hieronder zelf kopen.':'Elke maatregel heeft een eigenaar. Anderen kunnen meebetalen; de kosten worden gelijk verdeeld. Budget dat over blijft, schuift door.'}</p></div>${cur.length&&!locked?'<button data-a="undo">Laatste aankoop terugdraaien</button>':''}</div>`;
+  let h=`<div class="hd"><div><h2>Investeren</h2><p class="lead">${locked?'De stresstest is gespeeld. Investeren kan weer in de volgende ronde.':online?'Spelers leggen voorstellen op tafel en zeggen met hun telefoon een bedrag toe. Er wordt gebouwd zodra de kosten gedekt zijn en de eigenaar akkoord is. Een eigenaar zonder spelers is automatisch akkoord. Je kunt hieronder ook zelf kopen, bijvoorbeeld met het budget van een rol zonder spelers.':'Elke maatregel heeft een eigenaar. Anderen kunnen meebetalen: spreek samen af wie wat inlegt en vul de bedragen in. Budget dat over blijft, schuift door.'}</p></div>${cur.length&&!locked?'<button data-a="undo">Laatste aankoop terugdraaien</button>':''}</div>`;
   if(online)h+=`<h3 style="margin:0 0 14px">Op tafel</h3>${pl.length?`<div class="props">${pl.map(([pid,p])=>propCard(pid,p)).join('')}</div>`:'<p class="lead" style="margin-bottom:10px">Nog geen voorstellen.</p>'}`;
   ACTORS.forEach(a=>{h+=`<div class="group"><h3><span class="chipc" style="--c:${a.col}">${icon(ROLEI[a.id])}</span>${a.n} <small>${S.budgets[a.id]} k€ in kas</small></h3><div class="hand">${A.filter(x=>x.o===a.id).map(x=>actionCard(x,m,locked)).join('')}</div></div>`;});
   return h;
@@ -328,7 +337,7 @@ function playerList(){
 }
 let qrDone='';
 function renderLobby(){
-  $('#lobbyList').innerHTML=playerList();
+  $('#lobbyList').innerHTML=`<h2>Lengte van het spel${S.label?' · '+esc(S.label):''}</h2><div class="seg fmt" style="margin:12px 0 28px">${Object.entries(FORMATS).map(([k,f])=>`<button data-a="format" data-f="${k}" class="${S.format===k?'on':''}" aria-pressed="${S.format===k}">${f.n}<small>${f.d}</small></button>`).join('')}</div>`+playerList()+'<p class="lead" style="margin-top:24px"><a href="handleiding.html" target="_blank" rel="noopener">Open de docentenhandleiding</a></p>';
   $('#codeBig').textContent=code;$('#joinUrl').textContent=joinUrl();
   if(qrDone!==code&&window.QRCode){$('#qr').innerHTML='';try{new QRCode($('#qr'),{text:joinUrl(),width:240,height:240,correctLevel:QRCode.CorrectLevel.M});qrDone=code;}catch(e){}}
 }
@@ -346,7 +355,8 @@ function renderPlayer(){
   const P=$('#player');
   if(!S){P.innerHTML='<div class="title"><p>Verbinden…</p></div>';return;}
   if(!joined){
-    P.innerHTML=`<div class="title"><h1>Veerkrachtige Buurt</h1><p>Spel ${esc(code)}</p></div><form class="pb" id="joinf"><div class="sheet"><label for="nm"><strong>Je naam</strong></label><input type="text" id="nm" maxlength="24" autocomplete="name" required value="${esc(store.get('vb-name')||'')}"><button class="go" type="submit">Aan tafel</button></div></form>`;return;
+    if($('#joinf'))return; // niet opnieuw tekenen: dat wist een half getypte naam
+    P.innerHTML=`<div class="title"><h1>Veerkrachtige Buurt</h1><p>Spel ${esc(code)}</p></div><form class="pb" id="joinf"><div class="sheet"><label for="nm"><strong>Je bijnaam</strong></label><input type="text" id="nm" maxlength="24" autocomplete="off" required value="${esc(store.get('vb-name')||'')}"><p class="mute">Je echte naam is niet nodig. Iedereen in dit spel ziet deze naam.</p><button class="go" type="submit">Aan tafel</button></div></form>`;return;
   }
   const role=S.roles[uid];
   if(!role){
@@ -357,7 +367,7 @@ function renderPlayer(){
     return;
   }
   const a=AC[role],m=M(S),team=rolePlayers(role).filter(u=>u!==uid).map(pname);
-  const head=`<div class="rolecard" style="--c:${a.col}"><div class="top">${icon(ROLEI[role])}<span class="meta">${S.done?'Eindstand':S.started?`Ronde ${S.round+1} · ${YEARS[S.round]} · ${PH[S.phase]}`:'Het spel begint zo'}</span><h1>${a.n}</h1><span class="meta">${team.length?'Met '+esc(team.join(', ')):'Je speelt deze rol alleen'}</span></div><div class="coins"><span class="coin">${icon('coin')}</span><b>${S.budgets[role]}</b> k€ in kas</div></div>`;
+  const head=`<div class="rolecard" style="--c:${a.col}"><div class="top">${icon(ROLEI[role])}<span class="meta">${S.done?'Eindstand':S.started?`Ronde ${ridx()+1} · ${YEARS[S.round]} · ${PH[S.phase]}`:'Het spel begint zo'}</span><h1>${a.n}</h1><span class="meta">${team.length?'Met '+esc(team.join(', ')):'Je speelt deze rol alleen'}</span></div><div class="coins"><span class="coin">${icon('coin')}</span><b>${S.budgets[role]}</b> k€ in kas${S.timer&&!S.done?`<b class="clock" data-clock>${clockTxt()}</b>`:''}</div></div>`;
   const goal=`<div class="sheet"><strong>Jouw belang</strong><p>${a.belang}</p><strong>Verborgen doel</strong><div class="secret"><span class="${UI.goal?'':'blur'}">${a.doel}</span></div><button data-a="goal" style="background:${a.col};color:#fff">${UI.goal?'Verberg':'Toon mijn doel'}</button></div>`;
   const mini=`<div class="mini"><div><strong>${(m.ruimte>0?'+':'')+m.ruimte} kW</strong>netruimte</div><div><strong>${m.auto>=168?'7+ d':m.auto+' u'}</strong>autonomie zorg</div><div><strong>${m.social}%</strong>sociaal</div></div>`;
   let body='';
@@ -394,25 +404,34 @@ function playerInvest(role,m,mini){
   }else{
     const open=A.filter(x=>S.built[x.id]==null),own=open.filter(x=>x.o===role),other=open.filter(x=>x.o!==role);
     const btn=x=>`<button data-a="pnew" data-id="${x.id}">Voorstellen</button>`;
-    h+=`<h3>Jouw hand <small>veeg voor meer</small></h3><div class="cards">${own.map(x=>handCard(x,btn(x))).join('')||'<div class="feltcard">Alles van jouw rol is gebouwd.</div>'}</div>
-    <details class="others" ${UI.others?'open':''}><summary class="lead" style="min-height:44px;display:flex;align-items:center;cursor:pointer;margin:0">Maatregelen van andere rollen (${other.length})</summary><div class="cards">${other.map(x=>handCard(x,btn(x))).join('')}</div></details>`;
+    h+=`<h3>Jouw hand <small>veeg voor meer</small></h3><div class="cards" data-sc="own">${own.map(x=>handCard(x,btn(x))).join('')||'<div class="feltcard">Alles van jouw rol is gebouwd.</div>'}</div>
+    <details class="others" ${UI.others?'open':''}><summary class="lead" style="min-height:44px;display:flex;align-items:center;cursor:pointer;margin:0">Maatregelen van andere rollen (${other.length})</summary><div class="cards" data-sc="other">${other.map(x=>handCard(x,btn(x))).join('')}</div></details>`;
   }
   const built=S.order.map(id=>AX[id].n);
   return h+`<div class="feltcard"><strong>Al gebouwd</strong><p class="lead" style="margin:0">${built.length?built.join(', '):'Nog niets.'}</p>${mini}</div>`;
 }
 
 /* ---------- startpagina ---------- */
+const games=()=>{let l=[];try{l=JSON.parse(store.get('vb-games')||'[]');}catch(e){}if(!Array.isArray(l))l=[];const c=store.get('vb-last');if(c&&!l.some(g=>g?.c===c))l.unshift({c,n:'',t:0});return l.filter(g=>g&&/^[A-Z0-9]{1,6}$/.test(g.c));};
+function addGame(c,n){const l=games(),o=l.find(g=>g.c===c);store.set('vb-games',JSON.stringify([{c,n:n||o?.n||'',t:o?.t||Date.now()},...l.filter(g=>g.c!==c)]));}
+let delAsk='';
+async function delGame(c){
+  if(delAsk!==c){delAsk=c;renderHome();return;}delAsk='';
+  try{await fdb.ref('vbGames/'+c).remove();}catch(e){toast('Wissen mislukt: '+(e?.code||'fout'));renderHome();return;}
+  store.set('vb-games',JSON.stringify(games().filter(g=>g.c!==c)));if(store.get('vb-last')===c)store.set('vb-last','');toast('Spel gewist');renderHome();
+}
 function renderHome(noFb,msg){
-  show('home');const last=store.get('vb-last');
+  show('home');const L=noFb?[]:games(),gn=$('#gn')?.value||'';
   $('#home').innerHTML=`<div class="title"><h1>Veerkrachtige Buurt</h1><p>Ontwerp samen een buurt die crises doorstaat</p></div><div class="wrap">${msg?`<p class="msg">${esc(msg)}</p>`:''}<div class="home">
   <div class="sheet"><h2>Meedoen</h2><p class="mute">Vul de spelcode in die op het grote scherm staat.</p><form id="codef" style="display:grid;gap:10px"><input type="text" id="cd" maxlength="6" autocapitalize="characters" placeholder="Spelcode" ${noFb?'disabled':''}><button class="go" type="submit" ${noFb?'disabled':''}>Aan tafel</button></form></div>
-  <div class="sheet"><h2>Spelleider</h2><p class="mute">Start een spel en laat spelers de QR-code scannen. Gebruik steeds dezelfde browser.</p><button class="go" data-a="newgame" ${noFb?'disabled':''}>Nieuw spel starten</button>${last&&!noFb?`<button data-a="goto" data-id="${esc(last)}" style="background:#e9dfcc">Terug naar spel ${esc(last)}</button>`:''}<button data-a="offline" style="background:#e9dfcc">Spelen op één scherm, zonder telefoons</button>${noFb?'<p class="warn">Firebase is niet ingesteld. Vul config.js in (zie README) of speel op één scherm.</p>':''}</div></div></div>`;
+  <div class="sheet"><h2>Spelleider</h2><p class="mute">Start een spel en laat spelers de QR-code scannen. Gebruik steeds dezelfde browser.</p><label for="gn"><strong>Naam van de groep</strong> (mag leeg blijven)</label><input type="text" id="gn" maxlength="30" autocomplete="off" value="${esc(gn)}" ${noFb?'disabled':''}><button class="go" data-a="newgame" ${noFb?'disabled':''}>Nieuw spel starten</button>${L.length?`<strong>Mijn spellen in deze browser</strong><div class="games">${L.map(g=>`<div><button data-a="goto" data-id="${g.c}">${g.c}${g.n?' · '+esc(g.n):''}${g.t?' · '+new Date(g.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):''}</button><button data-a="delgame" data-id="${g.c}" aria-label="Wis spel ${g.c}">${delAsk===g.c?'Zeker?':'Wis'}</button></div>`).join('')}</div><p class="mute">Wissen verwijdert namen, voorstellen en scores uit de database.</p>`:''}<strong>Zonder telefoons, op één scherm</strong><div class="row"><button data-a="offline" data-id="" style="background:#e9dfcc">4 rondes</button><button data-a="offline" data-id="kort" style="background:#e9dfcc">2 rondes</button></div><p><a href="handleiding.html">Docentenhandleiding</a></p>${noFb?'<p class="warn">Firebase is niet ingesteld. Vul config.js in (zie README) of speel op één scherm.</p>':''}</div></div></div>`;
 }
 const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 async function newGame(){
+  const label=($('#gn')?.value||'').trim().slice(0,30);
   for(let i=0;i<6;i++){
     const c=Array.from({length:4},()=>ALPH[Math.floor(Math.random()*ALPH.length)]).join('');
-    try{await fdb.ref('vbOwners/'+c).set(uid);await fdb.ref('vbGames/'+c+'/state').set(JSON.parse(JSON.stringify(fresh())));store.set('vb-last',c);location.search='?spel='+c;return;}
+    try{await fdb.ref('vbOwners/'+c).set(uid);await fdb.ref('vbGames/'+c+'/state').set(JSON.parse(JSON.stringify({...fresh(),label})));store.set('vb-last',c);addGame(c,label);location.search='?spel='+c;return;}
     catch(e){if(i===5)toast('Spel aanmaken mislukt: '+(e?.code||'fout'));}
   }
 }
@@ -424,7 +443,7 @@ function join(name){
 }
 
 /* ---------- acties ---------- */
-function keepFocus(fn){const a=document.activeElement,id=a&&a.id,v=a&&a.value;fn();if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(n.type==='number'&&v!=null)n.value=v;}catch(e){}}}}
+function keepFocus(fn){const a=document.activeElement,id=a&&a.id,v=a&&a.value,sc={};document.querySelectorAll('[data-sc]').forEach(e=>sc[e.dataset.sc]=e.scrollLeft);fn();document.querySelectorAll('[data-sc]').forEach(e=>{if(sc[e.dataset.sc])e.scrollLeft=sc[e.dataset.sc];});if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(n.type==='number'&&v!=null)n.value=v;}catch(e){}}}}
 function render(){try{keepFocus(render0);}catch(e){console.error(e);toast('Weergavefout: '+(e?.message||e)+'. Herlaad de pagina met Ctrl+Shift+R.');}}
 function render0(){
   if(!S)return;
@@ -439,13 +458,18 @@ function playCrisis(id){
 function teacherAction(a,id,b){
   if(a==='start'){S.started=true;S.phase=0;}
   else if(a==='mode')S.mode=b.dataset.m;
-  else if(a==='cyc'){const order=[null].concat(ACTORS.map(x=>x.id)),cur=order.indexOf(S.roles[id]||null),nx=order[(cur+1)%order.length];if(nx)S.roles[id]=nx;else delete S.roles[id];}
+  else if(a==='cyc'){const ids=ACTORS.map(x=>x.id),order=S.mode==='auto'?ids:[null].concat(ids),cur=order.indexOf(S.roles[id]||null),nx=order[(cur+1)%order.length];if(nx){S.roles[id]=nx;if(players[id]?.pick)S.picked[id]=players[id].pick;}else{delete S.roles[id];delete S.picked[id];if(players[id]?.pick){delete players[id].pick;G.child('players/'+id+'/pick').remove();}}}
   else if(a==='kick'){delete S.roles[id];G.child('players/'+id).remove();}
-  else if(a==='rotate'){Object.keys(S.roles).forEach(u=>{const i=ACTORS.findIndex(x=>x.id===S.roles[u]);S.roles[u]=ACTORS[(i+1)%ACTORS.length].id;});toast('Iedereen schuift één rol door');}
-  else if(a==='phase')S.phase=+b.dataset.i;
+  else if(a==='rotate'){Object.keys(S.roles).forEach(u=>{const i=ACTORS.findIndex(x=>x.id===S.roles[u]);S.roles[u]=ACTORS[(i+1)%ACTORS.length].id;if(players[u]?.pick)S.picked[u]=players[u].pick;});toast('Iedereen schuift één rol door');}
+  else if(a==='phase'){S.phase=+b.dataset.i;S.timer=null;}
+  else if(a==='format'){if(S.started)return;const f=fresh(b.dataset.f);S.format=f.format;S.round=f.round;S.budgets=f.budgets;}
+  else if(a==='tset')S.timer={end:now()+60000*+b.dataset.m};
+  else if(a==='tpause'){if(!S.timer)return;S.timer=S.timer.end?{left:Math.max(0,S.timer.end-now())}:{end:now()+(S.timer.left||0)};}
+  else if(a==='tstop')S.timer=null;
   else if(a==='next'){
+    S.timer=null;
     if(S.phase<4)S.phase++;
-    else if(S.round<3){S.round++;S.phase=0;S.crisis=null;S.result=null;UI.open=null;ACTORS.forEach(x=>S.budgets[x.id]+=x.b);if(online){G.child('props').remove();G.child('votes').remove();}}
+    else if(!lastRound()){S.round=fmt().seq[ridx()+1];S.phase=0;S.crisis=null;S.result=null;UI.open=null;ACTORS.forEach(x=>S.budgets[x.id]+=x.b*fmt().k);if(online){G.child('props').remove();G.child('votes').remove();}}
     else S.done=true;
     window.scrollTo({top:0,behavior:'smooth'});
   }
@@ -453,15 +477,15 @@ function teacherAction(a,id,b){
   else if(a==='open'){UI.open=id;UI.fund={[AX[id].o]:Math.min(AX[id].c,S.budgets[AX[id].o])};render();return;}
   else if(a==='close'){UI.open=null;render();return;}
   else if(a==='build'){const sh={};Object.keys(UI.fund).forEach(k=>sh[k]=toInt(UI.fund[k]));if(buyProblem(id,sh))return;buy(id,sh);UI.open=null;}
-  else if(a==='undo'){const last=S.buys.filter(x=>x.round===S.round).pop();if(last){Object.entries(last.shares).forEach(([k,v])=>S.budgets[k]+=v);delete S.built[last.id];S.order=S.order.filter(x=>x!==last.id);S.buys.splice(S.buys.lastIndexOf(last),1);}}
+  else if(a==='undo'){const last=S.buys.filter(x=>x.round===S.round).pop();if(last){Object.entries(last.shares).forEach(([k,v])=>S.budgets[k]+=v);delete S.built[last.id];S.order=S.order.filter(x=>x!==last.id);S.buys.splice(S.buys.lastIndexOf(last),1);if(last.pid&&online&&props[last.pid])G.child('props/'+last.pid).update({status:'teruggedraaid',sh:null});}}
   else if(a==='draw')playCrisis(S.deck[Math.floor(Math.random()*S.deck.length)]);
   else if(a==='pick')playCrisis(id);
-  else if(a==='pforce'){const p=props[id];if(!p)return;const sh=fitShares(p.act,pledges(p,id)),err=buyProblem(p.act,sh);if(err){toast('Kan niet: '+err);return;}handled.add(id);buy(p.act,sh);G.child('props/'+id+'/status').set('gebouwd');}
+  else if(a==='pforce'){const p=props[id];if(!p)return;const sh=fitShares(p.act,pledges(p,id)),err=buyProblem(p.act,sh);if(err){toast('Kan niet: '+err);return;}handled.add(id);const got=buy(p.act,sh,id);G.child('props/'+id).update({status:'gebouwd',sh:got});}
   else if(a==='pdel'){handled.add(id);G.child('props/'+id).remove();G.child('votes/'+id).remove();return;}
   else if(a==='reset'){
     if(!UI.armed){UI.armed=true;renderTop();return;}UI.armed=false;
     if(online){location.search='';return;}
-    S=fresh();S.started=true;
+    S=fresh(S.format);S.started=true;
   }
   else return;
   assign();save();render();
@@ -486,7 +510,8 @@ document.addEventListener('click',e=>{
   const a=b.dataset.a,id=b.dataset.id;
   if(a==='newgame'){newGame();return;}
   if(a==='goto'){location.search='?spel='+id;return;}
-  if(a==='offline'){location.search='?offline';return;}
+  if(a==='offline'){location.search=id==='kort'?'?offline=kort':'?offline';return;}
+  if(a==='delgame'){delGame(id);return;}
   if(a!=='reset')UI.armed=false;
   if(teacher)teacherAction(a,id,b);else playerAction(a,id,b);
 });
@@ -505,17 +530,18 @@ document.addEventListener('submit',e=>{
 
 /* ---------- opstarten ---------- */
 async function boot(){
-  if(offline){teacher=true;try{S=norm(JSON.parse(store.get('vb-offline')));}catch(e){S=null;}if(!S)S=norm(fresh());S.started=true;render();return;}
+  if(offline){teacher=true;const f=qs.get('offline')==='kort'?'kort':'standaard';let v=null;try{v=JSON.parse(store.get(f==='kort'?'vb-offline-kort':'vb-offline'));}catch(e){}S=norm(v||fresh(f));S.started=true;render();return;}
   const cfg=window.FIREBASE_CONFIG;
   if(!window.firebase||!cfg||!cfg.apiKey||/VUL|YOUR/i.test(cfg.apiKey)){renderHome(true);return;}
   try{firebase.initializeApp(cfg);fdb=firebase.database();await firebase.auth().signInAnonymously();uid=firebase.auth().currentUser.uid;online=true;}
   catch(e){renderHome(true,'Verbinden met Firebase mislukt ('+(e?.code||'fout')+'). Staat anoniem inloggen aan?');return;}
+  fdb.ref('.info/serverTimeOffset').on('value',s=>{offset=s.val()||0;});
   if(!code){renderHome();return;}
   const owner=(await fdb.ref('vbOwners/'+code).get().catch(()=>null))?.val();
   if(!owner){renderHome(false,'Spel '+code+' bestaat niet. Controleer de code.');return;}
   teacher=owner===uid&&!qs.has('speler');G=fdb.ref('vbGames/'+code);
   if(teacher){
-    store.set('vb-last',code);
+    store.set('vb-last',code);addGame(code);
     const snap=await G.child('state').get();S=norm(snap.val());
     G.child('players').on('value',s=>{players=s.val()||{};assign();processProps();render();});
     G.child('props').on('value',s=>{props=s.val()||{};processProps();render();});
