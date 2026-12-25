@@ -6,7 +6,8 @@ In dit klassikale spel ontwerpen spelers samen een buurt die crises moet doorsta
 - **4 rondes (2026 → 2040)** van 5 fasen: onderhandelen, investeren, stresstest, score en reflectie.
 - **20 maatregelen.** Spelers doen voorstellen op hun telefoon. Een maatregel wordt gebouwd zodra de toezeggingen de kosten dekken en de eigenaar akkoord geeft.
 - **Korte versie:** 2 rondes (2030 en 2040) met dubbel budget per ronde, zodat het totale budget gelijk blijft.
-- **Docentenhandleiding:** `handleiding.html`.
+- **Nederlands en Engels:** de NL/EN-schakelaar staat bovenaan elk scherm. Iedere speler kiest een eigen taal.
+- **Docentenhandleiding** (NL/EN): `handleiding.html`.
 - **7 crisiskaarten**, uur voor uur doorgerekend. De score is functieverlies × duur (de resilience triangle), verdeeld over vier functies: zorg, kwetsbare bewoners, huishoudens en mobiliteit.
 - Spelers hebben **geen account** nodig: ze scannen een QR-code en vullen een naam in.
 
@@ -18,7 +19,7 @@ Het spel kan hetzelfde Firebase-project gebruiken als Stroombeurs (`energy-tradi
 2. **Config.** `config.js` bevat al de config van het Stroombeurs-project. Voor een eigen project plak je daar de eigen `firebaseConfig`, inclusief `databaseURL`. Anoniem inloggen moet aanstaan.
 3. **GitHub Pages.**
    1. Deze repository: `rickwol/ResilienceGame`. Het spel komt dan op <https://rickwol.github.io/ResilienceGame/>.
-   2. Upload `index.html`, `handleiding.html`, `app.js`, `model.js`, `config.js`, `database.rules.json` en `README.md`.
+   2. Upload `index.html`, `handleiding.html`, `lang.js`, `app.js`, `model.js`, `config.js`, `database.rules.json` en `README.md`.
    3. Kies **Settings → Pages → Deploy from a branch → main / (root)**.
    4. Het domein `rickwol.github.io` is al toegestaan in Firebase vanwege Stroombeurs. Gebruik je een ander domein, voeg dat dan toe onder **Authentication → Settings → Authorized domains**.
 
@@ -51,6 +52,8 @@ Rollen, budgetten, maatregelen, crises en het rekenmodel staan in `model.js` (`A
 - de groei van EV's en warmtepompen per ronde staat in `EV` en `HP`;
 - bij eilandbedrijf blijft 600 kWh van de buurtbatterij gereserveerd voor kritieke zorg (`CARE`);
 - de lesvormen staan in `FORMATS`.
+
+De Engelse namen en teksten van rollen, maatregelen en crises staan in `lang.js`. Pas je in `model.js` een tekst aan, wijzig hem dan daar ook.
 
 De getallen zijn indicatief en bedoeld voor het gesprek, niet als netberekening.
 
