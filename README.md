@@ -4,11 +4,11 @@ In dit klassikale spel ontwerpen spelers samen een buurt die crises moet doorsta
 
 - **7 rollen:** bewoners, woningcorporatie, gemeente, netbeheerder, energiecoöperatie, ondernemer en zorginstelling. Elke rol heeft een eigen budget, een eigen belang en een verborgen doel.
 - **4 rondes (2026 → 2040)** van 5 fasen: onderhandelen, investeren, stresstest, score en reflectie.
-- **20 maatregelen.** Spelers doen voorstellen op hun telefoon. Een maatregel wordt gebouwd zodra de toezeggingen de kosten dekken en de eigenaar akkoord geeft.
+- **24 maatregelen.** Spelers doen voorstellen op hun telefoon. Een maatregel wordt gebouwd zodra de toezeggingen de kosten dekken en de eigenaar akkoord geeft.
 - **Korte versie:** 2 rondes (2030 en 2040) met dubbel budget per ronde, zodat het totale budget gelijk blijft.
 - **Nederlands en Engels:** de NL/EN-schakelaar staat bovenaan elk scherm. Iedere speler kiest een eigen taal.
 - **Docentenhandleiding** (NL/EN): `handleiding.html`.
-- **7 crisiskaarten**, uur voor uur doorgerekend. De score is functieverlies × duur (de resilience triangle), verdeeld over vier functies: zorg, kwetsbare bewoners, huishoudens en mobiliteit.
+- **7 crisiskaarten**, die zwaarder worden naarmate het spel vordert (`SEV` in `model.js`), uur voor uur doorgerekend. De score is functieverlies × duur (de resilience triangle), verdeeld over vier functies: zorg, kwetsbare bewoners, huishoudens en mobiliteit.
 - Spelers hebben **geen account** nodig: ze scannen een QR-code en vullen een naam in.
 
 ## Installatie
@@ -50,7 +50,7 @@ Lokaal testen: draai `python3 -m http.server` in deze map en open <http://localh
 Rollen, budgetten, maatregelen, crises en het rekenmodel staan in `model.js` (`ACTORS`, `A`, `CR` en `M`). Het model is bewust eenvoudig gehouden:
 - 300 huishoudens en twee middenspanningsruimtes van 400 kW;
 - de groei van EV's en warmtepompen per ronde staat in `EV` en `HP`;
-- bij eilandbedrijf blijft 600 kWh van de buurtbatterij gereserveerd voor kritieke zorg (`CARE`);
+- bij eilandbedrijf blijft 600 kWh van de buurtbatterij gereserveerd voor kritieke zorg, en 200 kWh van de V2G-bussen (`CARE`, `CAREV2G`);
 - de lesvormen staan in `FORMATS`.
 
 De Engelse namen en teksten van rollen, maatregelen en crises staan in `lang.js`. Pas je in `model.js` een tekst aan, wijzig hem dan daar ook.

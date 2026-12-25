@@ -163,7 +163,7 @@ homeheart:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 17s-3
 coin:'<circle cx="12" cy="12" r="8"/><path d="M15 9a3 3 0 1 0 0 6M8 11h5M8 13h5"/>'};
 const icon=n=>`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 const ROLEI={bew:'house',corp:'flat',gem:'hall',net:'pylon',coop:'sun',ond:'van',zorg:'cross'};
-const ACTI={pv_part:'sun',iso_part:'layers',slim:'plug',thuisbat:'battery',pv_corp:'sun',iso_corp:'layers',buffer:'waves',buurtbat:'battery',laadplein:'car',warmeplek:'flame',netverz:'tower',island:'bolt',ring:'loop',flex:'arrows',pv_bedr:'sun',delen:'share',lokaal:'chip',v2g:'van',zorgbat:'battery',diesel:'fuel'};
+const ACTI={pv_part:'sun',iso_part:'layers',slim:'plug',thuisbat:'battery',pv_corp:'sun',iso_corp:'layers',buffer:'waves',buurtbat:'battery',laadplein:'car',warmeplek:'flame',netverz:'tower',island:'bolt',ring:'loop',flex:'arrows',pv_bedr:'sun',delen:'share',lokaal:'chip',v2g:'van',zorgbat:'battery',diesel:'fuel',noodplan:'heart',proces:'loop',bedrijfsbat:'battery',protocol:'clock'};
 const CRI={uitval:'noplug',flaute:'snow',congestie:'bolt',prijs:'euro',hitte:'therm',cyber:'bug',water:'drop'};
 const col=r=>AC[r]?.col||'#567';
 
@@ -230,6 +230,7 @@ function drawMap(m,av){
   add(22,`<g class="bld">${box(10,8.3,2,1.5,22,'blue')}${poly([P(10,9.8,14),P(12,9.8,14),P(12,9.8,20),P(10,9.8,20)],'#2f9e5b')}</g>`+wins(10,8.3,2,1.5,22,1,4,2,'s',aB));
   add(13,`<g class="bld">${box(1,8,3,1.8,30,'shed')}${B('pv_bedr')?roofInset(1,8,3,1.8,30,.2):''}</g>`+wins(1,8,3,1.8,30,1,5,2,'w',aB));
   if(B('v2g'))[0,1,2].forEach(i=>add(12.4+i*.6,`<g class="bld">${box(4.15,8.15+i*.6,.6,.38,9,'vanw')}${poly([P(4.15,8.53+i*.6,4),P(4.75,8.53+i*.6,4),P(4.75,8.53+i*.6,6),P(4.15,8.53+i*.6,6)],'#2a5bd7')}</g>`));
+  if(B('bedrijfsbat'))add(13.4,`<g class="bld">${box(3.1,9.9,.7,.4,11,'bat')}</g>`);
   add(14.5,`<g class="bld">${poly([P(5,8),P(8,8),P(8,9.8),P(5,9.8)],'#9b968a')}${[0,1,2,3,4].map(k=>`<path d="M${P(5.5+k*.55,8.1).join(' ')}L${P(5.5+k*.55,8.6).join(' ')}" stroke="#fff" stroke-width="1"/>`).join('')}${box(5.6,8.15,.42,.26,7,'red')}${box(6.7,8.15,.42,.26,7,'grey')}</g>`);
   [[7.5,3.5],[8.4,3.7],[.5,7.4],[.5,9.2],[8.6,8.4],[8.6,9.4],[12.9,4.4],[4.6,6.6],[5.3,6.6]].forEach(([x,y])=>add(x+y,tree(x,y,.8)));
   items.sort((p,q)=>p.k-q.k);
@@ -324,7 +325,7 @@ function pReflect(){return`<div class="hd"><div>${tr(`<h2>Reflectie</h2>`,`<h2>R
 function goals(m){const H=S.history;return{
   bew:m.risk<=15&&m.draag>=50,corp:S.built.iso_corp!=null&&S.built.iso_corp<=1,gem:m.social>=80&&m.green>=1,
   net:H.length>0&&H.every(x=>x.ruimte>=0),coop:m.pv>=600&&!!m.h.delen,
-  ond:H.length>0&&H.reduce((s,x)=>s+x.mob,0)/H.length>=0.7,zorg:m.auto>=24&&!m.h.diesel};}
+  ond:H.length>0&&H.reduce((s,x)=>s+x.mob,0)/H.length>=0.85,zorg:m.auto>=24&&!m.h.diesel};}
 function pFinal(m){
   const g=goals(m),n=Object.values(g).filter(Boolean).length;
   return`<div class="hd"><div><h2>${tr(`Eindstand: veerkrachtscore `,`Final result: resilience score `)}${avgScore()}</h2><p class="lead">${tr(`${n} van de 7 rollen haalden hun verborgen doel. Bespreek: had de buurt veerkrachtiger kunnen zijn als iemand een eigen doel had losgelaten?`,`${n} of the 7 roles reached their hidden goal. Discuss: could the neighbourhood have been more resilient if someone had let go of their own goal?`)}</p></div></div>
