@@ -4,6 +4,10 @@ const cl=x=>Math.max(0,Math.min(1,x));
 const rd=x=>Math.round(x);
 const YEARS=[2026,2030,2035,2040],EV=[60,140,240,320],HP=[40,120,220,300];
 const PH=['Onderhandelen','Investeren','Stresstest','Score','Reflectie'];
+// Lesvormen: welke rondes je speelt (index in YEARS) en hoeveel keer het budget per gespeelde ronde
+const FORMATS={standaard:{n:'4 rondes',d:'± 2 uur',seq:[0,1,2,3],k:1},kort:{n:'2 rondes',d:'± 1 uur, 2030 en 2040, dubbel budget per ronde',seq:[1,3],k:2}};
+// Deel van de buurtbatterij (kWh) dat bij eilandbedrijf voor kritieke zorg gereserveerd blijft
+const CARE=600;
 const WT=[.3,.25,.25,.2],FN=['Zorg','Kwetsbare bewoners','Huishoudens','Mobiliteit en bedrijven'];
 const ACTORS=[
 {id:'bew',n:'Bewoners',col:'#e07a2f',b:90,belang:'Lage energielasten, comfort en weinig gedoe.',doel:'In 2040: energiearmoederisico hoogstens 15% en draagvlak minstens 50.'},
@@ -12,7 +16,7 @@ const ACTORS=[
 {id:'net',n:'Netbeheerder',col:'#0f8a8a',b:150,belang:'Betrouwbaar net en congestie voorkomen.',doel:'In geen enkele stresstest negatieve netruimte.'},
 {id:'coop',n:'Energiecoöperatie',col:'#b88a00',b:60,belang:'Lokaal eigendom en energie delen.',doel:'Minstens 600 kWp zon in de buurt én energiedelen actief.'},
 {id:'ond',n:'Ondernemer',col:'#5b6b7a',b:70,belang:'Leveringszekerheid en laadplek voor de vloot.',doel:'Mobiliteit gemiddeld minstens 70% overeind in alle stresstests.'},
-{id:'zorg',n:'Zorginstelling',col:'#d0335a',b:70,belang:'Kritieke zorg mag nooit uitvallen.',doel:'In 2040 minstens 24 uur autonoom, zonder dieselaggregaat.'}];
+{id:'zorg',n:'Zorginstelling',col:'#d0335a',b:70,belang:'Kritieke zorg mag nooit uitvallen.',doel:'In 2040 minstens 24 uur autonoom, zonder dieselaggregaat. Tip: je redt dit niet alleen, zoek de gemeente en de netbeheerder op.'}];
 const A=[
 {id:'pv_part',o:'bew',n:'Zon-pv op koopwoningen',c:160,eff:'+400 kWp zon',d:0,p:0},
 {id:'iso_part',o:'bew',n:'Collectieve isolatie koopwoningen',c:240,eff:'Warmtepomppiek −10%, energiearmoede −5 pp',d:3,p:0},
@@ -21,7 +25,7 @@ const A=[
 {id:'pv_corp',o:'corp',n:'Zon-pv op corporatieflats',c:130,eff:'+300 kWp zon, lagere huurlasten',d:2,p:0},
 {id:'iso_corp',o:'corp',n:'Isolatie corporatieflats',c:420,eff:'Warmtepomppiek −15%, energiearmoede −12 pp',d:4,p:0},
 {id:'buffer',o:'corp',n:'Warmtebuffers bij warmtepompen',c:110,eff:'Warmtepomppiek −20%, koeling bij hitte',d:0,p:0},
-{id:'buurtbat',o:'gem',n:'Buurtbatterij 1 MWh',c:450,eff:'1000 kWh / 500 kW, kost een groen veld',d:-4,p:1},
+{id:'buurtbat',o:'gem',n:'Buurtbatterij 1 MWh',c:450,eff:'1000 kWh / 500 kW, kost een groen veld. Met eilandbedrijf blijft 600 kWh gereserveerd voor zorg',d:-4,p:1},
 {id:'laadplein',o:'gem',n:'Laadplein met slim laden',c:150,eff:'+20% van de EV’s laadt slim, kost een groen veld',d:-2,p:1},
 {id:'warmeplek',o:'gem',n:'Warme plek in buurthuis',c:120,eff:'Opvang voor kwetsbaren; bij netuitval alleen met eilandbedrijf',d:4,p:0},
 {id:'netverz',o:'net',n:'Extra middenspanningsruimte',c:360,eff:'+630 kW, klaar na één ronde, kost een groen veld',d:-3,p:1,delay:1},
@@ -40,7 +44,7 @@ const sunAt=hod=>hod>=8&&hod<=17?Math.sin(Math.PI*(hod-8)/9):0;
 
 function outage(m,D,outH,season,start){
   const st=start==null?18:start,h=m.h;
-  const Emax=m.island?(h.buurtbat?900:0)+(h.v2g?300:0):0;
+  const Emax=m.island?(h.buurtbat?900-CARE:0)+(h.v2g?300:0):0;let cE=m.island&&h.buurtbat?CARE:0;
   let E=Emax,zE=h.zorgbat?400:0,hE=h.thuisbat?540:0;const pvf=season==='zomer'?0.7:0.12;const res=[];
   for(let t=0;t<D;t++){
     if(t>=outH){res.push([1,1,1,1]);continue;}
@@ -49,6 +53,7 @@ function outage(m,D,outH,season,start){
     let av=E+(m.island?m.pv*pvf*sun*0.9:0),a1=0;
     if(h.diesel&&t<72)a1=1;
     else if(zE>=40){zE-=40;a1=1;}
+    else if(cE>=40){cE-=40;a1=1;}
     else if(m.island&&av>=40){av-=40;a1=1;}
     else if(m.island&&av>0){a1=av/40;av=0;}
     let warm=false;

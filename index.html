@@ -86,6 +86,16 @@ input[type=text]{font:inherit;font-size:20px;padding:12px 14px;border-radius:12p
 /* ---------- houten rand en speltafel ---------- */
 .rail button{white-space:nowrap}
 .rail{background:linear-gradient(var(--wood),var(--wood2));padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 4px 10px rgba(0,0,0,.35)}
+.langbar{display:flex;justify-content:flex-end;gap:4px;padding:4px max(2vw,12px);background:var(--felt2)}
+.langbar button{background:transparent;color:var(--felt-mute);box-shadow:none;padding:4px 14px}.langbar button.on{background:var(--card);color:var(--card-ink)}
+.rail .row>button{flex:none}
+.tm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:#f3e3cf;font-weight:600}
+.tm button{padding:8px 12px}
+.clock{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;background:var(--amber);color:#2a1d05;border-radius:10px;padding:4px 12px;width:fit-content}
+.rolecard .coins .clock{font-size:20px;margin-left:auto;color:#2a1d05}
+.seg.fmt button{display:grid;text-align:left}.seg.fmt small{font-weight:500}
+.games{display:grid;gap:8px}.games>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.games button{background:#e9dfcc}.games button:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet a,.wrap a{color:inherit;font-weight:700}
 .tokens{display:flex;gap:6px;flex-wrap:wrap}
 .tok{background:#4a2f18;color:#f3e3cf;box-shadow:inset 0 2px 3px rgba(0,0,0,.4);border-radius:999px;min-height:40px;padding:6px 14px 6px 6px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
 .tok em{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#6b4a2c;font-weight:800}
@@ -220,19 +230,20 @@ details.players summary{cursor:pointer;font-weight:800;font-size:20px;min-height
 </style>
 </head>
 <body>
+<div class="langbar" role="group" aria-label="Taal / Language"><button data-lang="nl">NL</button><button data-lang="en">EN</button></div>
 <div id="home" hidden></div>
 
 <div id="lobby" hidden>
-  <div class="title hd" style="margin:0"><div><h1>Veerkrachtige Buurt</h1><p>Spelers komen aan tafel. Scan de code om mee te doen.</p></div><button class="go" data-a="start">Start het spel</button></div>
+  <div class="title hd" style="margin:0"><div><h1 data-en="Resilient Neighbourhood">Veerkrachtige Buurt</h1><p data-en="Players join the table. Scan the code to take part.">Spelers komen aan tafel. Scan de code om mee te doen.</p></div><button class="go" data-a="start" data-en="Start the game">Start het spel</button></div>
   <div class="wrap lobby">
     <section id="lobbyList"></section>
-    <aside class="qrcard"><strong>Scan om mee te doen</strong><div class="qrbox" id="qr"></div><div class="code" id="codeBig"></div><p class="mute" id="joinUrl" style="overflow-wrap:anywhere;font-size:14px"></p></aside>
+    <aside class="qrcard"><strong data-en="Scan to join">Scan om mee te doen</strong><div class="qrbox" id="qr"></div><div class="code" id="codeBig"></div><p class="mute" id="joinUrl" style="overflow-wrap:anywhere;font-size:14px"></p></aside>
   </div>
 </div>
 
 <div id="game" hidden>
   <section class="stage" id="stage">
-    <svg class="city" id="map" viewBox="0 0 760 500" role="img" aria-label="Isometrische kaart van de buurt met gebouwen en gebouwde voorzieningen"></svg>
+    <svg class="city" id="map" viewBox="0 0 760 500" role="img" aria-label="Veerkrachtige Buurt / Resilient Neighbourhood"></svg>
     <div class="wx" id="wx"></div>
     <div class="hud hud-tl" id="hudtl"></div>
     <div class="hud res" id="res"></div>
@@ -241,6 +252,7 @@ details.players summary{cursor:pointer;font-weight:800;font-size:20px;min-height
   <nav class="rail">
     <div class="tokens" id="steps"></div>
     <div class="row" style="flex:none">
+      <div class="tm" id="timer"></div>
       <button class="ghost" id="reset" data-a="reset" style="color:#f3e3cf">Nieuw spel</button>
       <button class="go" id="next" data-a="next">Volgende stap</button>
     </div>
@@ -249,13 +261,14 @@ details.players summary{cursor:pointer;font-weight:800;font-size:20px;min-height
     <div class="wrap built" id="legend" style="padding-bottom:0"></div>
     <div class="wrap" id="phase"></div>
     <div class="wrap" id="pmgr" style="padding-top:0"></div>
-    <p class="wrap note">Vereenvoudigd rekenmodel: 300 huishoudens, twee middenspanningsruimtes van 400 kW, groei van EV's en warmtepompen per ronde. Getallen zijn indicatief en bedoeld voor het gesprek, niet als netberekening.</p>
+    <p class="wrap note" data-en="Simplified model: 300 households, two medium-voltage substations of 400 kW, growth of EVs and heat pumps each round. Figures are indicative and meant for discussion, not as a grid calculation.">Vereenvoudigd rekenmodel: 300 huishoudens, twee middenspanningsruimtes van 400 kW, groei van EV's en warmtepompen per ronde. Getallen zijn indicatief en bedoeld voor het gesprek, niet als netberekening.</p>
   </section>
 </div>
 
 <div id="player" hidden></div>
 
-<script src="model.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="model.js?v=4"></script>
+<script src="lang.js?v=1"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
