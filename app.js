@@ -89,7 +89,7 @@ function buyProblem(act,sh){
   const e=stateProblem(act);if(e)return e;
   const c=AX[act].c,tot=sumv(sh);
   const short=Object.keys(sh).filter(r=>sh[r]>S.budgets[r]);
-  if(short.length)returntr('te weinig budget bij ','not enough budget: ')+short.map(r=>AC[r].n).join(', ');
+  if(short.length)return tr('te weinig budget bij ','not enough budget: ')+short.map(r=>AC[r].n).join(', ');
   if(tot<c)return tr(`nog ${c-tot} k€ nodig`,`${c-tot} k€ still needed`);
   if(tot>c)return tr(`${tot-c} k€ te veel`,`${tot-c} k€ too much`);
   return'';
@@ -279,9 +279,13 @@ function propCard(pid,p){
   const chips=Object.entries(pl).filter(([,v])=>v>0).map(([r,v])=>`<span class="stamp ok">${AC[r].n} ${v} k€</span>`).join(' ');
   return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[p.act])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${tr(`Voorstel van `,`Proposal by `)}${esc(pname(p.by))} (${AC[p.role]?.n||'?'})</p><div class="prog"><u style="width:${rd(100*tot/x.c)}%"></u></div><p><strong style="color:var(--card-ink)">${tr(`${tot} van ${x.c} k€</strong> toegezegd</p><div class="row"`,`${tot} of ${x.c} k€</strong> pledged</p><div class="row"`)} style="gap:6px">${chips}<span class="stamp ${ok==='ja'?'ok':ok==='nee'?'no':'wait'}">${AC[x.o].n} (${tr('eigenaar','owner')}): ${ok==='ja'?tr('akkoord','agreed'):ok==='nee'?tr('nee','no'):tr('wacht','waiting')}</span>${p.status?`<span class="stamp ${p.status==='gebouwd'?'ok':'no'}">${esc(stTxt(p.status))}</span>`:''}</div><div class="row">${p.status?'':`<button data-a="pforce" data-id="${esc(pid)}">${tr(`Nu uitvoeren`,`Build now`)}</button>`}<button data-a="pdel" data-id="${esc(pid)}" style="background:#e9dfcc;color:var(--card-ink)">${tr(`Weghalen</button></div></div></div>`,`Remove</button></div></div></div>`)}`;
 }
+// maatregelen met bouwtijd: in welke gespeelde ronde zijn ze klaar?
+const readyRound=(x,b)=>fmt().seq.find(r=>r>=b+(x.delay||0));
+const readyTxt=(x,b)=>{const r=readyRound(x,b);return r==null?tr('Komt niet meer klaar in dit spel','Won’t be ready in this game'):tr('Klaar in ','Ready in ')+YEARS[r];};
+const lateNote=x=>x.delay&&S.built[x.id]==null&&readyRound(x,S.round)==null?`<p><strong style="color:var(--red)">${tr('Let op: komt niet meer klaar vóór het einde van het spel.','Note: this won’t be ready before the game ends.')}</strong></p>`:'';
 function actionCard(x,m,locked){
   const b=S.built[x.id];let st='',body='';
-  if(b!=null)st=m.h[x.id]?`<span class="stamp ok">${tr(`Gebouwd in `,`Built in `)}${YEARS[b]}</span>`:`<span class="stamp wip">${tr(`Klaar in `,`Ready in `)}${YEARS[b+(x.delay||0)]}</span>`;
+  if(b!=null)st=m.h[x.id]?`<span class="stamp ok">${tr(`Gebouwd in `,`Built in `)}${YEARS[b]}</span>`:`<span class="stamp wip">${readyTxt(x,b)}</span>`;
   if(b==null&&!locked){
     if(UI.open===x.id){
       const sh=UI.fund,err=buyProblem(x.id,sh);
@@ -290,7 +294,7 @@ function actionCard(x,m,locked){
       <div class="row"><button data-a="build" data-id="${x.id}" id="fbuild" ${err?'disabled':''}>${tr(`Bouwen</button>`,`Build</button>`)}<button data-a="close" style="background:#e9dfcc;color:var(--card-ink)">${tr(`Annuleren`,`Cancel`)}</button></div>`;
     }else body=`<button data-a="open" data-id="${x.id}">${tr(`Financieren`,`Fund`)}</button>`;
   }
-  return`<div class="gcard has-coin ${b!=null?'is-built':''}" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}${x.d?`${tr(`. Draagvlak `,`. Support `)}${x.d>0?'+':''}${x.d}`:''}</p>${st}${body}</div></div>`;
+  return`<div class="gcard has-coin ${b!=null?'is-built':''}" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}${x.d?`${tr(`. Draagvlak `,`. Support `)}${x.d>0?'+':''}${x.d}`:''}</p>${lateNote(x)}${st}${body}</div></div>`;
 }
 function pInvest(m){
   const locked=!!S.crisis,cur=S.buys.filter(b=>b.round===S.round);
@@ -395,7 +399,7 @@ function renderPlayer(){
   else body=`${tr(`<h3>Reflectie</h3>`,`<h3>Reflection</h3>`)}<ol class="q">${questions().map(q=>`<li style="font-size:16px">${q}</li>`).join('')}</ol>`;
   P.innerHTML=head+`<div class="pb">${body}</div>`;
 }
-function handCard(x,btn){return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}</p>${btn}</div></div>`;}
+function handCard(x,btn){return`<div class="gcard has-coin" style="--c:${col(x.o)}"><div class="band">${icon(ACTI[x.id])}<strong>${x.n}</strong>${coinv(x.c)}</div><div class="body"><p>${x.eff}</p>${lateNote(x)}${btn}</div></div>`;}
 const restTxt=r=>r>0?tr(`Nog <strong style="color:var(--card-ink)">${r} k€</strong> moeten andere rollen toezeggen.`,`Other roles still need to pledge <strong style="color:var(--card-ink)">${r} k€</strong>.`):tr('Jij betaalt alles zelf.','You pay for everything yourself.');
 function playerInvest(role,m,mini){
   if(S.crisis)return`<div class="feltcard"><p>${tr('Investeren is gesloten voor deze ronde.','Investing is closed for this round.')}</p></div>`;
